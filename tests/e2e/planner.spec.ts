@@ -183,3 +183,29 @@ for (const [view, name] of [
     await expect(editor).toBeHidden();
   });
 }
+
+test("배우자 초대 코드를 복사하고, 자동 복사가 막히면 선택해 둔다", async ({ page, context, baseURL }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: baseURL });
+  await page.goto("/");
+  await page.getByRole("button", { name: "배우자 초대" }).click();
+  const panel = page.getByRole("group", { name: "배우자 초대 코드" });
+  const input = panel.getByLabel(/^초대 코드/);
+  await expect(input).toHaveValue(/^[0-9a-f]{64}$/);
+  await expectNoHorizontalOverflow(page);
+  const code = await input.inputValue();
+  await panel.getByRole("button", { name: "복사" }).click();
+  await expect(panel.getByRole("status")).toHaveText("복사했습니다.");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(code);
+
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = () => Promise.reject(new Error("차단됨"));
+  });
+  await panel.getByRole("button", { name: "복사" }).click();
+  await expect(panel.getByRole("status")).toContainText("직접 복사해 주세요");
+  expect(
+    await input.evaluate((el: HTMLInputElement) => el.value.slice(el.selectionStart ?? 0, el.selectionEnd ?? 0)),
+  ).toBe(code);
+  await page.screenshot({ path: test.info().outputPath("invite.png") });
+  await panel.getByRole("button", { name: "닫기" }).click();
+  await expect(panel).toBeHidden();
+});
