@@ -36,7 +36,7 @@ Node.js 24.4 이상 25 미만(`engines`)이 필요하다. 테스트는 `node:sql
 - 테스트: `npm test` (`tests/*.test.mjs`를 순서대로 실행. 통합·보안·백업)
 - 테스트 하나만: `node --test --test-name-pattern="<테스트 이름 일부>" tests/<파일>.test.mjs`
 - 통합 테스트는 `tests/helpers/server.mjs`로 임시 DB에 `next start`를 띄우므로 먼저 `npm run build`가 필요하다. `PLANNER_TEST_DEV=1`을 주면 `next dev`로 띄운다.
-- 브라우저 테스트: `npm run test:e2e` (Playwright, `tests/e2e/`, desktop·mobile 두 프로젝트). 빌드가 필요하고, 처음 한 번 `npx playwright install --with-deps chromium`. `E2E_BASE_URL=<주소>`를 주면 그 서버에 `@smoke` 테스트만 실행한다.
+- 브라우저 테스트: `npm run test:e2e` (Playwright, `tests/e2e/`, desktop·mobile 두 프로젝트. Windows에서는 설치된 Edge·Chrome을 쓰는 edge·chrome 두 프로젝트, `docs/windows-check.md`). 빌드가 필요하고, 처음 한 번 `npx playwright install --with-deps chromium`. `E2E_BASE_URL=<주소>`를 주면 그 서버에 `@smoke` 테스트만 실행한다.
 - 백업: `PLANNER_DB_PATH=<경로> node scripts/backup.mjs <백업폴더> [보관개수]`
 
 환경 변수(`.env.example`): `PLANNER_DB_PATH`(SQLite 경로), `HARU_SETUP_CODE`(최초 소유자 등록 시에만 사용). 실험할 때는 실제 DB와 다른 `PLANNER_DB_PATH`를 쓴다.

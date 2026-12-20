@@ -72,10 +72,11 @@ export function Editor({
   const [whenDate, setWhenDate] = useState(taskWhen && taskWhen !== "someday" ? taskWhen : "");
   const dialog = useRef<HTMLDialogElement>(null);
   const [allDay, setAllDay] = useState(event?.allDay ?? false);
-  const [start, setStart] = useState(
+  // 종일 전환 후 다시 계산하면 저장된 시각을 날짜로 잘못 읽으므로 처음 한 번만 계산한다.
+  const [start, setStart] = useState(() =>
     anchor ? (allDay ? anchor.start : localTime(anchor.start)) : date + "T" + (mail?.time ?? "09:00"),
   );
-  const [end, setEnd] = useState(
+  const [end, setEnd] = useState(() =>
     anchor ? (allDay ? addDays(anchor.end, -1) : localTime(anchor.end)) : date + (mail ? "T16:00" : "T10:00"),
   );
   const [repeat, setRepeat] = useState<Repeat>(event?.repeat ?? "none");

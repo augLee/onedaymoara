@@ -83,3 +83,103 @@ test("메모를 작성하면 메모장에 남는다", async ({ page }) => {
   await page.reload();
   await expect(page.getByRole("button", { name: new RegExp(title) })).toBeVisible();
 });
+
+test("일정 시각을 바꾸고 종일로 전환해도 새로고침 후 유지된다", async ({ page }) => {
+  const title = label("시각 변경");
+  const item = page.getByRole("button", { name: new RegExp(title) }).first();
+  const edit = page.getByRole("dialog", { name: "일정 수정" });
+  await page.goto("/");
+  await page.getByRole("button", { name: "선택한 날짜에 일정 추가" }).click();
+  const editor = page.getByRole("dialog", { name: "일정 추가" });
+  await editor.getByLabel("제목").fill(title);
+  const date = (await editor.getByLabel("시작 (서울)").inputValue()).slice(0, 10);
+  await editor.getByRole("button", { name: "저장" }).click();
+  await expect(editor).toBeHidden();
+
+  await item.click();
+  await edit.getByLabel("시작 (서울)").fill(`${date}T13:15`);
+  await edit.getByLabel("종료 (서울)").fill(`${date}T15:30`);
+  await edit.getByRole("button", { name: "저장" }).click();
+  await expect(edit).toBeHidden();
+  await page.reload();
+  await item.click();
+  await expect(edit.getByLabel("시작 (서울)")).toHaveValue(`${date}T13:15`);
+  await expect(edit.getByLabel("종료 (서울)")).toHaveValue(`${date}T15:30`);
+
+  await edit.getByLabel("종일 일정").check();
+  await edit.getByRole("button", { name: "저장" }).click();
+  await expect(edit).toBeHidden();
+  await page.reload();
+  await item.click();
+  await expect(edit.getByLabel("종일 일정")).toBeChecked();
+  await expect(edit.getByLabel("시작일")).toHaveValue(date);
+  await expect(edit.getByLabel("종료일 (포함)")).toHaveValue(date);
+
+  await edit.getByLabel("종일 일정").uncheck();
+  await edit.getByRole("button", { name: "저장" }).click();
+  await expect(edit).toBeHidden();
+  await page.reload();
+  await item.click();
+  await expect(edit.getByLabel("시작 (서울)")).toHaveValue(`${date}T09:00`);
+  await expect(edit.getByLabel("종료 (서울)")).toHaveValue(`${date}T10:00`);
+});
+
+test("할 일을 수정하면 새로고침 후에도 유지된다", async ({ page }) => {
+  const title = label("수정 전 할 일");
+  const renamed = label("수정 후 할 일");
+  const edit = page.getByRole("dialog", { name: "할 일 수정" });
+  await page.goto("/?view=tasks");
+  await page.getByRole("button", { name: /^전체/ }).click();
+  await page.getByLabel("할 일 빠른 입력").fill(title);
+  await page.getByLabel("할 일 빠른 입력").press("Enter");
+  await page.getByRole("button", { name: title, exact: true }).click();
+  await edit.getByLabel("제목").fill(renamed);
+  await edit.getByLabel("마감일 (선택)").fill("2027-03-15");
+  await edit.getByRole("button", { name: "저장" }).click();
+  await expect(edit).toBeHidden();
+
+  await page.reload();
+  await page.getByRole("button", { name: /^전체/ }).click();
+  await page.getByRole("button", { name: new RegExp(`^${renamed} 마감`) }).click();
+  await expect(edit.getByLabel("제목")).toHaveValue(renamed);
+  await expect(edit.getByLabel("마감일 (선택)")).toHaveValue("2027-03-15");
+});
+
+test("메모를 수정하면 새로고침 후에도 유지된다", async ({ page }) => {
+  const title = label("수정할 메모");
+  const body = "첫 줄\n둘째 줄";
+  const item = page.getByRole("button", { name: new RegExp(title) });
+  const edit = page.getByRole("dialog", { name: "메모 수정" });
+  await page.goto("/?view=notes");
+  await page.getByRole("button", { name: "＋ 메모 작성" }).click();
+  const editor = page.getByRole("dialog", { name: "메모 작성" });
+  await editor.getByLabel("제목").fill(title);
+  await editor.getByRole("button", { name: "저장" }).click();
+  await expect(editor).toBeHidden();
+
+  await item.click();
+  await edit.getByLabel("본문").fill(body);
+  await edit.getByRole("button", { name: "저장" }).click();
+  await expect(edit).toBeHidden();
+  await page.reload();
+  await item.click();
+  await expect(edit.getByLabel("본문")).toHaveValue(body);
+});
+
+for (const [view, name] of [
+  ["calendar", "일정 추가"],
+  ["tasks", "할 일 추가"],
+  ["notes", "메모 작성"],
+]) {
+  test(`N 키로 ${name} 창을 열고 Esc로 닫는다`, async ({ page }) => {
+    await page.goto(`/?view=${view}`);
+    const editor = page.getByRole("dialog", { name });
+    // 화면이 키 입력을 받을 준비가 될 때까지 다시 누른다.
+    await expect(async () => {
+      await page.keyboard.press("n");
+      await expect(editor).toBeVisible({ timeout: 500 });
+    }).toPass();
+    await page.keyboard.press("Escape");
+    await expect(editor).toBeHidden();
+  });
+}

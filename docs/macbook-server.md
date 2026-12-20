@@ -21,7 +21,7 @@ export HARU_BACKUPS="$HOME/haru-backups"
    ```
 
 2. 저장소가 없으면 `git clone git@github.com:augLee/onedaymoara.git "$HARU_APP"`로 받는다. 이미 있으면 `git pull`.
-3. `npm ci` 후 `npm run typecheck && npm test`가 통과하는지 확인한다.
+3. `npm ci` 후 `npm run typecheck && npm run build && npm test`가 통과하는지 확인한다.
 
 ## 2. 기존 서버 정리와 백업
 
@@ -197,7 +197,7 @@ launchctl kickstart gui/$(id -u)/com.harumoa.backup && sleep 3 && tail -5 ~/Libr
 ## 8. 업데이트 배포
 
 ```bash
-cd "$HARU_APP" && git pull && npm ci && npm run typecheck && npm test && npm run build \
+cd "$HARU_APP" && git pull && npm ci && npm run typecheck && npm run build && npm test \
   && launchctl kickstart -k gui/$(id -u)/com.harumoa.app
 ```
 

@@ -5,6 +5,7 @@ import { defineConfig, devices } from "@playwright/test";
 const external = process.env.E2E_BASE_URL;
 const port = Number(process.env.E2E_PORT ?? 3210);
 const baseURL = external ?? `http://127.0.0.1:${port}`;
+const desktop = { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } };
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -16,10 +17,17 @@ export default defineConfig({
   grep: external ? /@smoke/ : undefined,
   globalSetup: external ? undefined : "./tests/e2e/global-setup.ts",
   use: { baseURL, trace: "retain-on-failure", locale: "ko-KR", timezoneId: "Asia/Seoul" },
-  projects: [
-    { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } } },
-    { name: "mobile", use: { ...devices["Pixel 7"] } },
-  ],
+  // Windows에서는 PC에 설치된 Edge와 Chrome으로 확인한다(docs/windows-check.md).
+  projects:
+    process.platform === "win32"
+      ? [
+          { name: "edge", use: { ...desktop, channel: "msedge" } },
+          { name: "chrome", use: { ...desktop, channel: "chrome" } },
+        ]
+      : [
+          { name: "desktop", use: desktop },
+          { name: "mobile", use: { ...devices["Pixel 7"] } },
+        ],
   webServer: external
     ? undefined
     : {
