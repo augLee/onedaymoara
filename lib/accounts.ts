@@ -4,7 +4,8 @@ import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs"
 import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-const legacy = resolve(process.env.PLANNER_DB_PATH || "data/planner.sqlite");
+// DB는 실행 시점의 경로이므로 빌드 출력 추적에서 제외한다(Next.js 빌드 경고 안내에 따름).
+const legacy = resolve(/*turbopackIgnore: true*/ process.env.PLANNER_DB_PATH || "data/planner.sqlite");
 export const root = legacy + ".v2";
 export type Member = { slot: 1 | 2; name: string; active: number };
 const cookieName = "haru_session";
@@ -20,7 +21,9 @@ function accounts() {
  CREATE TABLE IF NOT EXISTS members(slot INTEGER PRIMARY KEY CHECK(slot IN (1,2)),name TEXT UNIQUE NOT NULL,salt TEXT NOT NULL,password BLOB NOT NULL,active INTEGER NOT NULL DEFAULT 1) STRICT;
  CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY, slot INTEGER REFERENCES members(slot),expires INTEGER NOT NULL) STRICT;
  CREATE TABLE IF NOT EXISTS invite(id INTEGER PRIMARY KEY CHECK(id=1),hash TEXT,expires INTEGER) STRICT;
- CREATE TABLE IF NOT EXISTS attempts(time INTEGER) STRICT;`);
+ CREATE TABLE IF NOT EXISTS attempts(time INTEGER) STRICT;
+ CREATE TABLE IF NOT EXISTS login_failures(key TEXT NOT NULL, time INTEGER NOT NULL) STRICT;
+ CREATE INDEX IF NOT EXISTS login_failures_by_key ON login_failures(key, time);`);
   connection = db;
   return db;
 }
@@ -44,7 +47,7 @@ export function invalidRequest(request: Request) {
 function migrate() {
   if (["owner", "shared.sqlite", "2.sqlite"].some((file) => existsSync(root + "/" + file)))
     throw Error("기존 계정 복구 필요");
-  if (!existsSync(legacy)) {
+  if (!existsSync(/*turbopackIgnore: true*/ legacy)) {
     mkdirSync(root + "/owner", { mode: 0o700 });
     return;
   }
@@ -80,6 +83,40 @@ export function partnerState() {
   return row ? Boolean(row.active) : null;
 }
 const denied = () => Response.json({ error: "계정과 비밀번호 또는 등록 코드를 확인해 주세요." }, { status: 403 });
+
+// 실패한 시도만 센다. 이름별 제한은 한 계정을 겨냥한 추측을, 주소별 제한은 여러 이름을 돌려 쓰는 추측을 막는다.
+// 전체 제한은 scrypt 계산 부담을 막는 마지막 안전장치다.
+const failureWindow = 15 * 60_000;
+const failureLimits = { name: 5, client: 20, all: 200 };
+// 앱은 127.0.0.1에만 바인딩하고 프록시(Tailscale Serve·Funnel) 뒤에서 실행한다.
+// 프록시가 덧붙인 마지막 값만 믿고, 클라이언트가 앞에 넣은 값은 무시한다.
+// 프록시가 헤더를 보내지 않으면 Next.js가 소켓 주소(127.0.0.1)를 채우므로 모든 요청이 한 주소로 묶인다.
+function clientAddress(request: Request) {
+  return request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() || null;
+}
+function failureKeys(request: Request, name: string) {
+  const client = clientAddress(request);
+  return { name: "name:" + name.toLowerCase(), client: client && "client:" + client };
+}
+function tooManyFailures(db: DatabaseSync, keys: ReturnType<typeof failureKeys>, now: number) {
+  db.prepare("DELETE FROM login_failures WHERE time<?").run(now - failureWindow);
+  const count = (key: string | null) =>
+    Number(
+      key === null
+        ? db.prepare("SELECT COUNT(*) AS n FROM login_failures").get()?.n
+        : db.prepare("SELECT COUNT(*) AS n FROM login_failures WHERE key=?").get(key)?.n,
+    );
+  return (
+    count(keys.name) >= failureLimits.name ||
+    (keys.client !== null && count(keys.client) >= failureLimits.client) ||
+    count(null) >= failureLimits.all
+  );
+}
+function recordFailure(db: DatabaseSync, keys: ReturnType<typeof failureKeys>, now: number) {
+  const insert = db.prepare("INSERT INTO login_failures VALUES(?,?)");
+  insert.run(keys.name, now);
+  if (keys.client) insert.run(keys.client, now);
+}
 export async function sessionAction(request: Request) {
   const invalid = invalidRequest(request);
   if (invalid) return invalid;
@@ -124,10 +161,14 @@ export async function sessionAction(request: Request) {
     password.length > 128
   )
     return denied();
-  db.prepare("DELETE FROM attempts WHERE time<?").run(now - 60000);
-  if (Number(db.prepare("SELECT COUNT(*) AS n FROM attempts").get()?.n) >= 12)
+  const keys = failureKeys(request, name);
+  if (tooManyFailures(db, keys, now))
     return Response.json({ error: "잠시 후 다시 시도해 주세요." }, { status: 429 });
-  db.prepare("INSERT INTO attempts VALUES(?)").run(now);
+  let failedAttempt = false;
+  const failure = () => {
+    failedAttempt = true;
+    return denied();
+  };
   const session = secret();
   db.exec("BEGIN IMMEDIATE");
   try {
@@ -135,10 +176,10 @@ export async function sessionAction(request: Request) {
     if (action === "login") {
       const row = db.prepare("SELECT * FROM members WHERE name=?").get(name);
       const key = scryptSync(password, String(row?.salt ?? secret()), 64);
-      if (!row || !timingSafeEqual(key, row.password as Uint8Array)) return denied();
+      if (!row || !timingSafeEqual(key, row.password as Uint8Array)) return failure();
       slot = Number(row.slot);
     } else {
-      if (typeof code !== "string" || db.prepare("SELECT 1 FROM members WHERE name=?").get(name)) return denied();
+      if (typeof code !== "string" || db.prepare("SELECT 1 FROM members WHERE name=?").get(name)) return failure();
       if (action === "owner") {
         const setup = process.env.HARU_SETUP_CODE;
         if (
@@ -148,7 +189,7 @@ export async function sessionAction(request: Request) {
           data.claim !== true ||
           db.prepare("SELECT 1 FROM members").get()
         )
-          return denied();
+          return failure();
         migrate();
         slot = 1;
       } else if (
@@ -156,7 +197,7 @@ export async function sessionAction(request: Request) {
         db.prepare("DELETE FROM invite WHERE hash=? AND expires>?").run(digest(code), now).changes
       ) {
         slot = 2;
-      } else return denied();
+      } else return failure();
       const salt = secret();
       db.prepare("INSERT INTO members(slot,name,salt,password) VALUES(?,?,?,?)").run(
         slot,
@@ -167,9 +208,12 @@ export async function sessionAction(request: Request) {
     }
     db.prepare("DELETE FROM sessions WHERE expires<=? OR hash=?").run(now, digest(token));
     db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(digest(session), slot, now + lifetime * 1000);
+    db.prepare("DELETE FROM login_failures WHERE key=?").run(keys.name);
     db.exec("COMMIT");
   } finally {
     if (db.isTransaction) db.exec("ROLLBACK");
+    // 실패 기록은 되돌린 트랜잭션 밖에서 남긴다.
+    if (failedAttempt) recordFailure(db, keys, now);
   }
   jar.set(cookieName, session, { httpOnly: true, sameSite: "strict", secure, path: "/", maxAge: lifetime });
   return new Response(null, { status: 204 });

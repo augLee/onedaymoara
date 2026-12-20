@@ -1,6 +1,6 @@
 # 실행 구조와 복구
 
-App Router의 동적 페이지와 records Route Handler는 currentMember로 같은 세션을 확인한다. 저장소는 멤버 번호와 검증된 범위로 SQLite 연결을 고른다. URL의 userId, spaceId는 사용하지 않는다. 변경 요청은 Origin과 Host, 전달된 프로토콜, JSON을 확인한다. Tailscale Serve가 HTTPS와 원래 Host를 유지하는지 실기에서 확인한다.
+App Router의 동적 페이지와 records Route Handler는 currentMember로 같은 세션을 확인한다. 저장소는 멤버 번호와 검증된 범위로 SQLite 연결을 고른다. URL의 userId, spaceId는 사용하지 않는다. 변경 요청은 Origin과 Host, 전달된 프로토콜, JSON을 확인한다. Tailscale Funnel이 HTTPS와 원래 Host를 유지하는지, 접속자 주소를 `X-Forwarded-For`로 넘기는지 실기에서 확인한다(`docs/macbook-server.md` 6단계).
 
 ## 저장 구조
 
@@ -8,9 +8,9 @@ PLANNER_DB_PATH 뒤에 .v2를 붙인 폴더 전체가 하나의 설치다.
 
 | 파일 | 내용 |
 |---|---|
-| accounts.sqlite | members(고정 슬롯 1·2, 이름, salt, scrypt 결과, 공유 활성 여부), sessions(토큰 해시·만료), invite, attempts |
+| accounts.sqlite | members(고정 슬롯 1·2, 이름, salt, scrypt 결과, 공유 활성 여부), sessions(토큰 해시·만료), invite, login_failures(이름·주소별 실패 시각, 15분 보관). attempts는 이전 버전 호환용으로 남은 빈 테이블 |
 | owner/backup.sqlite | 이전 원본이 있을 때만 생성하는 초기 스냅샷 |
-| owner/1.sqlite, 2.sqlite | 각자의 events, notes, tasks, journals |
+| owner/1.sqlite, 2.sqlite | 각자의 events, notes, tasks, journals. 소유자는 owner/1.sqlite, 배우자는 폴더 바로 아래 2.sqlite |
 | shared.sqlite | 동일 스키마에서 일정·메모만 읽고 쓸 수 있음 |
 
 첫 등록에서 원본을 읽기 전용으로 열어 임시 폴더에 VACUUM INTO로 백업과 작업본을 만든다. 네 테이블별 건수와 integrity_check를 검증한 뒤 폴더를 확정한다. 작업본 첫 접근에서 기존 누락 열과 location, version, author, editor를 추가한다. SQLite 트랜잭션 안에서 버전을 확인한다. 같은 항목을 동시에 편집하면 나중 저장은 409로 거부된다. 새로고침 전에 작성 내용을 따로 보존한다.

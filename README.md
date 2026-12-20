@@ -28,20 +28,10 @@ Node.js 24.4 이상 25 미만에서 `npm ci`를 실행한다. 새 설치와 이�
 
 ## Windows·Android·iPhone에서 같은 데이터 사용하기
 
-MacBook Pro에서 하루모아를 실행하고, 개인 Tailscale 네트워크의 HTTPS 주소를 세 기기에서 함께 사용한다. SQLite 파일은 MacBook에 있고, 어느 기기에서 저장해도 같은 데이터를 조회한다.
+집에 두는 MacBook Pro가 서버다. [Tailscale Funnel](https://tailscale.com/kb/1311/tailscale-funnel)의 공개 HTTPS 주소로 접속하므로 사용하는 기기에는 Tailscale이 필요 없다. SQLite 파일은 MacBook에 있고, 어느 기기에서 저장해도 같은 데이터를 조회한다.
 
-1. [Tailscale](https://tailscale.com/download)을 MacBook과 사용할 기기에 설치하고 같은 개인 네트워크에 연결한다.
-2. MacBook의 프로젝트 폴더에서 `npm run build -- --webpack && npm start`로 앱을 실행한다. 이전 서버가 있다면 그 터미널에서 `Control + C`로 먼저 종료한다.
-3. MacBook의 다른 터미널에서 [Tailscale Serve](https://tailscale.com/docs/reference/tailscale-cli/serve)를 설정한다. HTTPS 활성화 안내가 나오면 안내에 따라 활성화한다.
-
-   ```bash
-   tailscale serve --bg http://127.0.0.1:3000
-   tailscale serve status
-   ```
-
-   Mac 앱을 설치했는데 `tailscale` 명령이 없으면 [CLI 설정](https://tailscale.com/docs/reference/tailscale-cli?tab=macos)을 따르거나 `/Applications/Tailscale.app/Contents/MacOS/Tailscale`을 명령 앞부분에 사용한다.
-
-4. 각 기기에서 출력된 `https://….ts.net` 주소를 연다. 기기에 아이콘을 추가하려면 아래 메뉴를 사용한다.
+1. MacBook 서버 설정(자동 실행, 잠자기 방지, 백업, Funnel 공개)은 [MacBook 서버 운영](docs/macbook-server.md)을 따른다. 최초 소유자 등록을 마친 뒤 공개한다.
+2. 각 기기에서 `tailscale funnel status`에 나온 `https://….ts.net` 주소를 연다. 기기에 아이콘을 추가하려면 아래 메뉴를 사용한다.
 
    | 기기 | 앱으로 추가 |
    | --- | --- |
@@ -51,7 +41,7 @@ MacBook Pro에서 하루모아를 실행하고, 개인 Tailscale 네트워크의
 
 Windows에서 테스트 할 일을 등록하고 Android에서 목록을 다시 열어 확인한다. Android에서 완료 처리한 뒤 iPhone에서 완료 목록에 표시되는지 확인하면 세 기기가 같은 서버를 쓰는지 검증할 수 있다.
 
-접속하려면 MacBook이 켜져 있고 잠자기 상태가 아니어야 하며, 앱 서버와 Tailscale이 실행 중이어야 한다. 개인 접속에는 Serve를 사용한다. Funnel은 주소를 공개 인터넷에 노출한다.
+접속하려면 MacBook이 켜져 있고 잠자기 상태가 아니어야 하며, 앱 서버와 Tailscale이 실행 중이어야 한다. 공개 주소는 누구나 열 수 있으므로 두 계정 모두 길고 고유한 비밀번호를 쓴다.
 
 ## Windows에서 별도로 실행
 
@@ -89,9 +79,12 @@ npm start
 npm run typecheck
 npm run build -- --webpack
 npm test
+npm run test:e2e
 ```
 
-통합 테스트는 임시 SQLite 파일과 별도의 포트를 사용한다. 월말과 자정을 넘는 일정, 중복 하루 기록 검증, 네 종류의 서버 재시작 후 재조회, 수정과 삭제를 확인한다.
+통합 테스트는 임시 SQLite 파일과 별도의 포트를 사용한다. 월말과 자정을 넘는 일정, 중복 하루 기록 검증, 네 종류의 서버 재시작 후 재조회, 수정과 삭제, 보안 헤더와 로그인 시도 제한, 백업 스크립트를 확인한다.
+
+브라우저 테스트(Playwright)는 데스크톱과 휴대폰 화면에서 로그인, 일정 추가·수정·삭제, 할 일과 메모 작성, 가로 넘침을 확인한다. 처음 한 번 `npx playwright install --with-deps chromium`이 필요하다. 공개 주소에는 `E2E_BASE_URL=https://….ts.net npm run test:e2e`로 로그인 화면과 보안 헤더만 확인한다.
 
 ## 코드 구조
 

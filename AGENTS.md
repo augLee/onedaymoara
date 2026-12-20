@@ -14,7 +14,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ### 운영과 데이터
 
-- 운영 서버는 MacBook Pro다. 앱은 기본적으로 `127.0.0.1`에 바인딩하고, 다른 기기에서는 Tailscale Serve의 개인 HTTPS 주소로 접속한다.
+- 운영 서버는 집에 상시 두는 MacBook Pro다. 앱은 `127.0.0.1`에만 바인딩하고, Tailscale Funnel의 공개 HTTPS 주소로 휴대폰과 아무 PC에서 접속한다. 운영 절차는 `docs/macbook-server.md`를 따른다.
+- 공개 인터넷에 노출된다는 전제로 변경한다. 보안 헤더(`next.config.ts`), 로그인 시도 제한(`lib/accounts.ts`, 이름별·주소별, 실패만 셈)을 약화하지 않는다.
 - 실제 SQLite DB와 `.env.local`은 Git에 넣지 않는다. DB 구조를 바꾸기 전에 백업이 있는지 확인하고, 변경된 구조가 기존 데이터와 호환되는지 검증한다.
 
 ### 코드 변경 검증
@@ -32,9 +33,11 @@ Node.js 24.4 이상 25 미만(`engines`)이 필요하다. 테스트는 `node:sql
 - 개발 서버: `npm run dev` (127.0.0.1:3000)
 - 운영 빌드·실행: `npm run build -- --webpack && npm start`
 - 타입 검사: `npm run typecheck` (`next typegen` 후 `tsc --noEmit`)
-- 테스트: `npm test` (`node --test tests/mvp.test.mjs`)
-- 테스트 하나만: `node --test --test-name-pattern="<테스트 이름 일부>" tests/mvp.test.mjs`
-- 통합 테스트는 임시 DB 경로로 `next start`를 띄우므로 먼저 `npm run build`가 필요하다. `PLANNER_TEST_DEV=1`을 주면 `next dev`로 띄운다.
+- 테스트: `npm test` (`tests/*.test.mjs`를 순서대로 실행. 통합·보안·백업)
+- 테스트 하나만: `node --test --test-name-pattern="<테스트 이름 일부>" tests/<파일>.test.mjs`
+- 통합 테스트는 `tests/helpers/server.mjs`로 임시 DB에 `next start`를 띄우므로 먼저 `npm run build`가 필요하다. `PLANNER_TEST_DEV=1`을 주면 `next dev`로 띄운다.
+- 브라우저 테스트: `npm run test:e2e` (Playwright, `tests/e2e/`, desktop·mobile 두 프로젝트). 빌드가 필요하고, 처음 한 번 `npx playwright install --with-deps chromium`. `E2E_BASE_URL=<주소>`를 주면 그 서버에 `@smoke` 테스트만 실행한다.
+- 백업: `PLANNER_DB_PATH=<경로> node scripts/backup.mjs <백업폴더> [보관개수]`
 
 환경 변수(`.env.example`): `PLANNER_DB_PATH`(SQLite 경로), `HARU_SETUP_CODE`(최초 소유자 등록 시에만 사용). 실험할 때는 실제 DB와 다른 `PLANNER_DB_PATH`를 쓴다.
 
