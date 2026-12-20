@@ -1,18 +1,29 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Swatches } from "./colors";
+import { palette, type Colors } from "../lib/colors";
 import { addDays, localTime } from "../lib/calendar";
 import { repeatLabels, type Kind, type RecordItem, type Repeat } from "../lib/records";
 
 export const itemNames: Record<Kind, string> = {
-  event: "일정", task: "할 일", note: "메모", journal: "하루 기록",
+  event: "일정",
+  task: "할 일",
+  note: "메모",
+  journal: "하루 기록",
 };
 
-export type EditTarget = { kind: Kind; item?: RecordItem };
+export type EditTarget = {
+  kind: Kind;
+  mail?: { subject: string; title: string; location: string; time: string };
+  item?: RecordItem;
+};
 
 export async function changeRecord(method: "POST" | "PUT" | "DELETE", payload: object) {
   const response = await fetch("/api/records", {
-    method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
   });
   if (!response.ok) {
     const result = await response.json().catch(() => null);
@@ -20,19 +31,53 @@ export async function changeRecord(method: "POST" | "PUT" | "DELETE", payload: o
   }
 }
 
-export function Editor({ target, date, defaultDue, defaultWhen, close, changed }: {
-  target: EditTarget; date: string; defaultDue: string; defaultWhen: string | null; close: () => void; changed: () => void;
+export function Editor({
+  active,
+  colors,
+  shared: initialShared,
+  target,
+  date,
+  projects,
+  defaultProject,
+  defaultDue,
+  defaultWhen,
+  close,
+  changed,
+}: {
+  shared: boolean;
+  colors: Colors;
+  active: boolean;
+  target: EditTarget;
+  date: string;
+  projects: string[];
+  defaultProject: string;
+  defaultDue: string;
+  defaultWhen: string | null;
+  close: () => void;
+  changed: (created?: { shared: boolean; date: string }) => void;
 }) {
   const { kind, item } = target;
+  const task = item?.kind === "task" ? item : undefined;
+  const [checklist, setChecklist] = useState(task?.checklist ?? []);
   const event = item?.kind === "event" ? item : undefined;
+  const [sharing, setSharing] = useState(false);
+  const mail = target.mail;
+  const [shared, setShared] = useState(mail ? false : initialShared);
+  const [color, setColor] = useState<number | null>(event?.color ?? null);
+  const defaultColor = colors[shared ? "shared" : "personal"];
+  const canChoose = kind === "event" && !item && !mail && active;
   const anchor = event?.series ?? event;
   const taskWhen = item?.kind === "task" ? item.when : defaultWhen;
   const [whenType, setWhenType] = useState(taskWhen === "someday" ? "someday" : taskWhen ? "date" : "anytime");
   const [whenDate, setWhenDate] = useState(taskWhen && taskWhen !== "someday" ? taskWhen : "");
   const dialog = useRef<HTMLDialogElement>(null);
   const [allDay, setAllDay] = useState(event?.allDay ?? false);
-  const [start, setStart] = useState(anchor ? allDay ? anchor.start : localTime(anchor.start) : date + "T09:00");
-  const [end, setEnd] = useState(anchor ? allDay ? addDays(anchor.end, -1) : localTime(anchor.end) : date + "T10:00");
+  const [start, setStart] = useState(
+    anchor ? (allDay ? anchor.start : localTime(anchor.start)) : date + "T" + (mail?.time ?? "09:00"),
+  );
+  const [end, setEnd] = useState(
+    anchor ? (allDay ? addDays(anchor.end, -1) : localTime(anchor.end)) : date + (mail ? "T16:00" : "T10:00"),
+  );
   const [repeat, setRepeat] = useState<Repeat>(event?.repeat ?? "none");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -50,15 +95,52 @@ export function Editor({ target, date, defaultDue, defaultWhen, close, changed }
     const title = fields.get("title");
     const body = fields.get("body");
     const values = {
-      event: { title, allDay, start, end, repeat, repeatUntil: fields.get("repeatUntil") || null, memo: fields.get("memo") },
+      event: {
+        color,
+        location: fields.get("location"),
+        title,
+        allDay,
+        start,
+        end,
+        repeat,
+        repeatUntil: fields.get("repeatUntil") || null,
+        memo: fields.get("memo"),
+      },
       task: {
-        title, when: whenType === "date" ? whenDate : whenType === "someday" ? "someday" : null,
-        due: fields.get("due") || null, completed: fields.has("completed"),
+        title,
+        when: whenType === "date" ? whenDate : whenType === "someday" ? "someday" : null,
+        due: fields.get("due") || null,
+        project: fields.get("project"),
+        memo: fields.get("taskMemo"),
+        checklist: checklist.filter((c) => c.title.trim()),
+        completed: fields.has("completed"),
       },
       note: { title, body },
       journal: { date, body },
     };
-    await send(item ? "PUT" : "POST", { kind, id: item?.id, ...values[kind] });
+    if (sharing) {
+      if (fields.has("verified"))
+        await send("POST", {
+          action: "share",
+          source: item?.id,
+          confirm: true,
+          kind,
+          title,
+          allDay,
+          start,
+          end,
+          location: fields.get("location"),
+        });
+      return;
+    }
+    await send(item ? "PUT" : "POST", {
+      action: mail ? "mail" : undefined,
+      shared,
+      version: item?.version,
+      kind,
+      id: item?.id,
+      ...values[kind],
+    });
   }
 
   async function send(method: "POST" | "PUT" | "DELETE", payload: object) {
@@ -67,7 +149,9 @@ export function Editor({ target, date, defaultDue, defaultWhen, close, changed }
     setError("");
     try {
       await changeRecord(method, payload);
-      changed();
+      changed(
+        method === "POST" && kind === "event" ? { shared: sharing || shared, date: start.slice(0, 10) } : undefined,
+      );
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "변경을 저장하지 못했습니다.");
       setPending(false);
@@ -82,83 +166,325 @@ export function Editor({ target, date, defaultDue, defaultWhen, close, changed }
 
   const action = kind === "journal" || kind === "note" ? "작성" : "추가";
   return (
-    <dialog ref={dialog} className="editor" aria-labelledby="editor-title" onCancel={(event) => {
-      event.preventDefault();
-      if (!pending) close();
-    }}>
-      <form onSubmit={submit}>
+    <dialog
+      ref={dialog}
+      className="editor"
+      aria-labelledby="editor-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!pending) close();
+      }}
+    >
+      <form method="post" onSubmit={submit}>
         <div className="flex items-start justify-between gap-4">
-          <h2 id="editor-title">{itemNames[kind]} {item ? "수정" : action}</h2>
-          <button className="icon-button" type="button" aria-label="닫기" onClick={close} disabled={pending}>×</button>
+          <h2 id="editor-title">
+            {itemNames[kind]} {item ? "수정" : action}
+          </h2>
+          <button className="icon-button" type="button" aria-label="닫기" onClick={close} disabled={pending}>
+            ×
+          </button>
         </div>
         <fieldset className="form-fields" disabled={pending || confirmDelete}>
-          {kind !== "journal" && <label>제목
-            <input name="title" maxLength={120} required autoFocus placeholder="제목을 입력하세요" defaultValue={item && "title" in item ? item.title : ""} />
-          </label>}
-          {kind === "event" && <>
-            <label className="checkbox-label">
-              <input type="checkbox" checked={allDay} onChange={(event) => toggleAllDay(event.target.checked)} /> 종일 일정
-            </label>
-            <div className="date-fields">
-              <label>{allDay ? "시작일" : "시작 (서울)"}
-                <input name="start" type={allDay ? "date" : "datetime-local"} value={start} onChange={(event) => setStart(event.target.value)} required />
-              </label>
-              <label>{allDay ? "종료일 (포함)" : "종료 (서울)"}
-                <input name="end" type={allDay ? "date" : "datetime-local"} value={end} onChange={(event) => setEnd(event.target.value)} required />
-              </label>
+          {canChoose ? (
+            <div>
+              <div className="destination" role="group" aria-label="저장 공간">
+                {([false, true] as const).map((common) => (
+                  <button
+                    type="button"
+                    key={String(common)}
+                    aria-pressed={shared === common}
+                    onClick={() => setShared(common)}
+                  >
+                    <i style={{ background: palette[colors[common ? "shared" : "personal"]][1] }} />
+                    {common ? "우리 공간" : "내 공간"}
+                  </button>
+                ))}
+              </div>
+              <p className="muted access-hint" role="status">
+                {shared ? "배우자도 일정과 메모를 보고 수정할 수 있어요." : "나만 볼 수 있는 일정입니다."}
+              </p>
             </div>
-            <label>반복
-              <select value={repeat} onChange={(event) => setRepeat(event.target.value as Repeat)}>
-                {Object.entries(repeatLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select>
+          ) : (
+            <p className={shared || sharing ? "together" : "personal"}>
+              {sharing
+                ? "우리 공간에 추가 · 독립된 일정 1건"
+                : shared
+                  ? "우리 공간 · 함께 보기"
+                  : "내 공간 · 나만 보기"}
+            </p>
+          )}
+          {shared && item && (
+            <p>
+              작성 {item.author} · 마지막 수정 {item.editor}
+            </p>
+          )}
+          {kind !== "journal" && (
+            <label>
+              제목
+              <input
+                name="title"
+                maxLength={120}
+                required
+                autoFocus
+                placeholder="제목을 입력하세요"
+                defaultValue={item && "title" in item ? item.title : (mail?.title ?? "")}
+              />
             </label>
-            {repeat !== "none" && <label>반복 종료일 (선택)
-              <input name="repeatUntil" type="date" min={start.slice(0, 10)} defaultValue={event?.repeatUntil ?? ""} />
-            </label>}
-            {event && event.repeat !== "none" && <p className="muted">수정이나 삭제는 반복 일정 전체에 적용됩니다.</p>}
-            <label>일정 메모 (선택)
-              <textarea name="memo" maxLength={20000} rows={3} defaultValue={event?.memo ?? ""} />
-            </label>
-          </>}
-          {kind === "task" && <>
-            <label>언제 할까요?
-              <select value={whenType} onChange={(event) => setWhenType(event.target.value)}>
-                <option value="anytime">언제든지</option>
-                <option value="date">날짜 선택</option>
-                <option value="someday">언젠가</option>
-              </select>
-            </label>
-            {whenType === "date" && <label>시작일
-              <input type="date" required value={whenDate} onChange={(event) => setWhenDate(event.target.value)} />
-            </label>}
-            <label>마감일 (선택)
-              <input name="due" type="date" defaultValue={item?.kind === "task" ? item.due ?? "" : defaultDue} />
-            </label>
-            <label className="checkbox-label">
-              <input name="completed" type="checkbox" defaultChecked={item?.kind === "task" && item.completed} /> 완료
-            </label>
-          </>}
-          {(kind === "note" || kind === "journal") && <>
-            {kind === "journal" && <p className="muted">{date}</p>}
-            <label>본문
-              <textarea name="body" required={kind === "journal"} autoFocus={kind === "journal"} maxLength={20000} rows={6}
-                placeholder={kind === "journal" ? "오늘의 일을 기록해 보세요" : "기억하고 싶은 내용을 적어 보세요"}
-                defaultValue={item && "body" in item ? item.body : ""} />
-            </label>
-          </>}
+          )}
+          {kind === "event" && (
+            <>
+              {!sharing && (
+                <div className="event-colors">
+                  <div className="color-row">
+                    <span>일정 색상 · {palette[color ?? defaultColor][0]}</span>
+                    <button type="button" aria-pressed={color === null} onClick={() => setColor(null)}>
+                      공간 기본색
+                    </button>
+                  </div>
+                  <Swatches name="일정 색상" selected={color} choose={setColor} />
+                </div>
+              )}
+              <label className="checkbox-label">
+                <input type="checkbox" checked={allDay} onChange={(event) => toggleAllDay(event.target.checked)} />{" "}
+                종일 일정
+              </label>
+              <div className="date-fields">
+                <label>
+                  {allDay ? "시작일" : "시작 (서울)"}
+                  <input
+                    name="start"
+                    type={allDay ? "date" : "datetime-local"}
+                    value={start}
+                    onChange={(event) => setStart(event.target.value)}
+                    required
+                  />
+                </label>
+                <label>
+                  {allDay ? "종료일 (포함)" : "종료 (서울)"}
+                  <input
+                    name="end"
+                    type={allDay ? "date" : "datetime-local"}
+                    value={end}
+                    onChange={(event) => setEnd(event.target.value)}
+                    required
+                  />
+                </label>
+              </div>
+              <label>
+                장소
+                <input name="location" maxLength={200} defaultValue={event?.location ?? mail?.location ?? ""} />
+              </label>
+              {sharing ? (
+                <label>
+                  <input type="checkbox" name="verified" required /> 제목, 일시, 장소에 민감한 정보가 없는지
+                  확인했습니다.
+                </label>
+              ) : (
+                <>
+                  <label>
+                    반복
+                    <select value={repeat} onChange={(event) => setRepeat(event.target.value as Repeat)}>
+                      {Object.entries(repeatLabels).map(([value, label]) => (
+                        <option key={value} value={value}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {repeat !== "none" && (
+                    <label>
+                      반복 종료일 (선택)
+                      <input
+                        name="repeatUntil"
+                        type="date"
+                        min={start.slice(0, 10)}
+                        defaultValue={event?.repeatUntil ?? ""}
+                      />
+                    </label>
+                  )}
+                  {event && event.repeat !== "none" && (
+                    <p className="muted">수정이나 삭제는 반복 일정 전체에 적용됩니다.</p>
+                  )}
+                  <label>
+                    일정 메모 (선택)
+                    <textarea name="memo" maxLength={20000} rows={3} defaultValue={event?.memo ?? ""} />
+                  </label>
+                </>
+              )}
+              {event && active && !shared && (
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={() => {
+                    setSharing(!sharing);
+                    setConfirmDelete(false);
+                  }}
+                >
+                  {sharing ? "수정으로 돌아가기" : "우리 공간에 추가"}
+                </button>
+              )}
+            </>
+          )}
+          {kind === "task" && (
+            <>
+              <label>
+                프로젝트
+                <input
+                  name="project"
+                  maxLength={60}
+                  list="projects"
+                  placeholder="선택하거나 새 이름 입력"
+                  defaultValue={task?.project ?? defaultProject}
+                />
+              </label>
+              <datalist id="projects">
+                {projects.map((p) => (
+                  <option key={p} value={p} />
+                ))}
+              </datalist>
+              <label>
+                언제 할까요?
+                <select value={whenType} onChange={(event) => setWhenType(event.target.value)}>
+                  <option value="anytime">언제든지</option>
+                  <option value="date">날짜 선택</option>
+                  <option value="someday">언젠가</option>
+                </select>
+              </label>
+              {whenType === "date" && (
+                <label>
+                  시작일
+                  <input
+                    type="date"
+                    required
+                    value={whenDate}
+                    onChange={(event) => setWhenDate(event.target.value)}
+                  />
+                </label>
+              )}
+              <label>
+                마감일 (선택)
+                <input name="due" type="date" defaultValue={item?.kind === "task" ? (item.due ?? "") : defaultDue} />
+              </label>
+              <label>
+                메모
+                <textarea rows={2} name="taskMemo" defaultValue={task?.memo} maxLength={20000} />
+              </label>
+              <div className="checklist">
+                {checklist.map((entry, index) => (
+                  <div className="check-row" key={index}>
+                    <input
+                      type="checkbox"
+                      aria-label={`체크 항목 ${index + 1} 완료`}
+                      checked={entry.done}
+                      onChange={() =>
+                        setChecklist(checklist.map((v, i) => (i === index ? { ...v, done: !v.done } : v)))
+                      }
+                    />
+                    <input
+                      aria-label={`체크 항목 ${index + 1}`}
+                      maxLength={120}
+                      value={entry.title}
+                      onChange={(e) =>
+                        setChecklist(checklist.map((v, i) => (i === index ? { ...v, title: e.target.value } : v)))
+                      }
+                    />
+                    <button
+                      type="button"
+                      aria-label={`체크 항목 ${index + 1} 제거`}
+                      onClick={() => setChecklist(checklist.filter((_, i) => i !== index))}
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  className="secondary-button"
+                  disabled={checklist.length >= 100}
+                  onClick={() => setChecklist([...checklist, { title: "", done: false }])}
+                >
+                  ＋ 체크 항목
+                </button>
+              </div>
+              <label className="checkbox-label">
+                <input name="completed" type="checkbox" defaultChecked={item?.kind === "task" && item.completed} />{" "}
+                완료
+              </label>
+            </>
+          )}
+          {(kind === "note" || kind === "journal") && (
+            <>
+              {kind === "journal" && <p className="muted">{date}</p>}
+              <label>
+                본문
+                <textarea
+                  name="body"
+                  required={kind === "journal"}
+                  autoFocus={kind === "journal"}
+                  maxLength={20000}
+                  rows={6}
+                  placeholder={kind === "journal" ? "오늘의 일을 기록해 보세요" : "기억하고 싶은 내용을 적어 보세요"}
+                  defaultValue={item && "body" in item ? item.body : ""}
+                />
+              </label>
+            </>
+          )}
         </fieldset>
-        {error && <p className="form-error" role="alert">{error}</p>}
-        {confirmDelete && <p className="delete-message">{event && event.repeat !== "none"
-          ? "반복 일정 전체를 삭제할까요?" : `이 ${itemNames[kind]} 항목을 삭제할까요?`}</p>}
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+        {confirmDelete && (
+          <p className="delete-message">
+            {event && event.repeat !== "none"
+              ? shared
+                ? "두 사람의 반복 일정 전체가 삭제됩니다. 삭제할까요?"
+                : "반복 일정 전체를 삭제할까요?"
+              : shared
+                ? "두 사람 모두에게서 삭제됩니다. 삭제할까요?"
+                : `이 ${itemNames[kind]} 항목을 삭제할까요?`}
+          </p>
+        )}
         <div className="editor-actions">
-          {item && <button className="danger-button" type="button" disabled={pending} onClick={() => {
-            if (confirmDelete) void send("DELETE", { kind, id: item.id });
-            else { setError(""); setConfirmDelete(true); }
-          }}>{confirmDelete ? "삭제 확인" : "삭제"}</button>}
+          {item && !sharing && (
+            <button
+              className="danger-button"
+              type="button"
+              disabled={pending}
+              onClick={() => {
+                if (confirmDelete)
+                  void send("DELETE", { shared, version: item.version, confirm: true, kind, id: item.id });
+                else {
+                  setError("");
+                  setConfirmDelete(true);
+                }
+              }}
+            >
+              {confirmDelete ? "삭제 확인" : "삭제"}
+            </button>
+          )}
           <div className="flex flex-wrap gap-2">
-            <button className="secondary-button" type="button" disabled={pending}
-              onClick={confirmDelete ? () => { setConfirmDelete(false); setError(""); } : close}>취소</button>
-            {!confirmDelete && <button className="primary-button" type="submit" disabled={pending}>{pending ? "저장 중" : "저장"}</button>}
+            <button
+              className="secondary-button"
+              type="button"
+              disabled={pending}
+              onClick={
+                confirmDelete
+                  ? () => {
+                      setConfirmDelete(false);
+                      setError("");
+                    }
+                  : close
+              }
+            >
+              취소
+            </button>
+            {!confirmDelete && (
+              <button className="primary-button" type="submit" disabled={pending}>
+                {pending ? "저장 중" : sharing ? "우리 공간에 추가" : "저장"}
+              </button>
+            )}
           </div>
         </div>
       </form>
