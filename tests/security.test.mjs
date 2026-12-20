@@ -4,7 +4,7 @@ import { startApp, testSetupCode } from "./helpers/server.mjs";
 
 // 공개 주소로 열기 전 필요한 보안 동작을 확인한다. 테스트 사이에 상태를 공유하므로 순서대로 실행한다.
 const owner = "소유자";
-const password = "correct-horse-battery";
+const password = "a1b2"; // 허용하는 가장 짧은 길이
 let app;
 
 before(async () => {
@@ -43,7 +43,11 @@ test("모든 응답에 보안 헤더를 붙이고 프레임워크 정보를 숨�
   }
 });
 
-test("최초 소유자 등록", async () => {
+test("비밀번호는 4자부터 허용하고 최초 소유자를 등록한다", async () => {
+  assert.equal(
+    await session({ action: "owner", name: owner, password: "a1b", code: testSetupCode, claim: true }),
+    403,
+  );
   assert.equal(
     await session({ action: "owner", name: owner, password, code: testSetupCode, claim: true }),
     204,

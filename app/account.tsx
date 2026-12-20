@@ -111,12 +111,12 @@ export function Account({ name, partner }: { name?: string; partner?: boolean | 
           <input name="name" required maxLength={24} autoComplete="username" />
         </label>
         <label>
-          비밀번호 (12자 이상)
+          비밀번호 (4자 이상)
           <input
             name="password"
             type="password"
             required
-            minLength={12}
+            minLength={4}
             maxLength={128}
             autoComplete={mode === "login" ? "current-password" : "new-password"}
           />

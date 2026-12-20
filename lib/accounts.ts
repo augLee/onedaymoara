@@ -157,7 +157,7 @@ export async function sessionAction(request: Request) {
     typeof name !== "string" ||
     !/^[-_가-힣A-Za-z0-9]{1,24}$/.test(name) ||
     typeof password !== "string" ||
-    password.length < 12 ||
+    password.length < 4 ||
     password.length > 128
   )
     return denied();
