@@ -1,6 +1,5 @@
 import { currentMember, partnerState } from "../lib/accounts";
 import { Account } from "./account";
-import { demoMail } from "../lib/mail";
 import { isDate, todayInSeoul } from "../lib/calendar";
 import { readRecords } from "../lib/storage";
 import { Planner } from "./planner";
@@ -18,7 +17,7 @@ export default async function Home({
   if (!member) return <Account />;
   const scope = !member.active
     ? "private"
-    : query.scope === "private" || query.scope === "shared"
+    : query.view !== "notes" && (query.scope === "private" || query.scope === "shared")
       ? query.scope
       : "all";
   const today = todayInSeoul();
@@ -37,7 +36,6 @@ export default async function Home({
       active={!!member.active}
       partner={member.slot === 1 ? partnerState() : undefined}
       scope={scope}
-      mail={scope === "private" ? demoMail.candidates(member.name)[0] : undefined}
       date={date}
       today={today}
       view={view}

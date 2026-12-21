@@ -1,5 +1,6 @@
 "use client";
 
+import { palette } from "../lib/colors";
 import { MonthPicker, SwipeCalendar, weekLayout } from "./month";
 
 import { TaskWorkspace, taskStart } from "./tasks";
@@ -7,7 +8,7 @@ import { Account } from "./account";
 import type { Scope } from "../lib/records";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useOptimistic, useState, useTransition } from "react";
+import { useEffect, useRef, useOptimistic, useState, useTransition } from "react";
 import { addDays, isDate, moveMonth } from "../lib/calendar";
 import { holidayOn } from "../lib/holidays";
 import {
@@ -49,27 +50,26 @@ export function Planner({
   name,
   active,
   partner,
-  mail,
 }: {
   initialList: TaskList;
   scope: Scope;
   name: string;
   active: boolean;
   partner?: boolean | null;
-  mail?: EditTarget["mail"];
   date: string;
   today: string;
   view: Exclude<View, "inbox">;
   records: Records;
 }) {
   const shared = scope === "shared";
-  const href = (date: string, view: View = "calendar") => baseHref(date, view) + "&scope=" + scope;
+  const href = (date: string, view: View = "calendar") =>
+    view === "notes" ? baseHref(date, view) : baseHref(date, view) + "&scope=" + scope;
   const router = useRouter();
   const [target, setTarget] = useState<EditTarget | null>(null);
   const [taskView, setTaskView] = useState<TaskList>(initialList);
   const [toggleError, setToggleError] = useState("");
   const [isToggling, startToggle] = useTransition();
-  const [completion, showCompletion] = useOptimistic<{ id: string; completed: boolean } | null>(null);
+  const [pendingTask, showTask] = useOptimistic<Task | null>(null);
   const month = date.slice(0, 7);
   const first = moveMonth(date, 0);
   const previous = moveMonth(date, -1);
@@ -107,16 +107,30 @@ export function Planner({
 
   const journal = records.journals.find((record) => record.date === date);
 
+  const pendingDate = useRef<{ day: string; timer: number } | null>(null);
+  useEffect(
+    () => () => {
+      window.clearTimeout(pendingDate.current?.timer);
+      pendingDate.current = null;
+    },
+    [target, date],
+  );
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+
   function edit(item: RecordItem) {
     setTarget({ kind: item.kind, item });
   }
 
-  function updateTask(task: Task, change: Pick<Task, "when"> | Pick<Task, "completed">) {
+  function updateTask(
+    task: Task,
+    change: Pick<Task, "when"> | Pick<Task, "completed"> | Pick<Task, "checklist">,
+  ) {
     setToggleError("");
     startToggle(async () => {
-      if ("completed" in change) showCompletion({ id: task.id, completed: change.completed });
+      const updated = { ...task, ...change };
+      showTask(updated);
       try {
-        await changeRecord("PUT", { ...task, ...change });
+        await changeRecord("PUT", updated);
         startToggle(() => router.refresh());
       } catch (failure) {
         setToggleError(failure instanceof Error ? failure.message : "할 일을 변경하지 못했습니다.");
@@ -127,64 +141,109 @@ export function Planner({
   function taskList(tasks: Task[]) {
     return (
       <ul className="item-list">
-        {tasks.map((task) => {
-          const completed = completion?.id === task.id ? completion.completed : task.completed;
+        {tasks.map((saved) => {
+          const task = pendingTask?.id === saved.id ? pendingTask : saved;
+          const open = expanded.has(task.id);
+          const completed = task.completed;
           return (
-            <li className="item-row" key={task.id}>
-              <input
-                className="task-check"
-                aria-label={`${task.title} 완료`}
-                type="checkbox"
-                checked={completed}
-                disabled={isToggling}
-                onChange={() => updateTask(task, { completed: !task.completed })}
-              />
-              <button className={`item-text ${completed ? "completed" : ""}`} onClick={() => edit(task)}>
-                <span>{task.title}</span>
-                {(task.project || task.checklist.length > 0) && (
-                  <span className="item-detail">
-                    {[
-                      task.project,
-                      task.checklist.length
-                        ? `체크 ${task.checklist.filter((c) => c.done).length}/${task.checklist.length}`
-                        : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </span>
-                )}
-                {view === "tasks" && (task.when || task.due) && (
-                  <span
-                    className={
-                      task.due && task.due < today && !completed ? "item-detail overdue" : "item-detail"
-                    }
-                  >
-                    {[
-                      task.when === "someday" ? "언젠가" : task.when ? `시작 ${task.when}` : "",
-                      task.due === today
-                        ? "오늘 마감"
-                        : task.due
-                          ? `${task.due < today && !completed ? "기한 지남" : "마감"} ${task.due}`
+            <li className="task-record" key={task.id}>
+              <div className="item-row">
+                <input
+                  className="task-check"
+                  aria-label={`${task.title} 완료`}
+                  type="checkbox"
+                  checked={completed}
+                  disabled={isToggling}
+                  onChange={() => updateTask(task, { completed: !task.completed })}
+                />
+                <button
+                  className={`item-text ${completed ? "completed" : ""}`}
+                  aria-expanded={open}
+                  aria-controls={open ? "details-" + task.id : undefined}
+                  onClick={(e) => {
+                    if (e.detail >= 2) return;
+                    const next = new Set(expanded);
+                    if (open) next.delete(task.id);
+                    else next.add(task.id);
+                    setExpanded(next);
+                  }}
+                  onDoubleClick={() => edit(task)}
+                  disabled={pendingTask?.id === task.id}
+                >
+                  <span>{task.title}</span>
+                  {(task.project || task.checklist.length > 0) && (
+                    <span className="item-detail">
+                      {[
+                        task.project,
+                        task.checklist.length
+                          ? `체크 ${task.checklist.filter((c) => c.done).length}/${task.checklist.length}`
                           : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </span>
-                )}
-              </button>
-              {view === "tasks" &&
-                !completed &&
-                taskView !== "today" &&
-                (!task.when || task.when > today) && (
-                  <button
-                    className="plan-today"
-                    disabled={isToggling}
-                    aria-label={task.title + " 오늘 시작"}
-                    onClick={() => updateTask(task, { when: today })}
-                  >
-                    오늘 시작
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  )}
+                  {view === "tasks" && (task.when || task.due) && (
+                    <span
+                      className={
+                        task.due && task.due < today && !completed ? "item-detail overdue" : "item-detail"
+                      }
+                    >
+                      {[
+                        task.when === "someday" ? "언젠가" : task.when ? `시작 ${task.when}` : "",
+                        task.due === today
+                          ? "오늘 마감"
+                          : task.due
+                            ? `${task.due < today && !completed ? "기한 지남" : "마감"} ${task.due}`
+                            : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  )}
+                </button>
+                {view === "tasks" &&
+                  !completed &&
+                  taskView !== "today" &&
+                  (!task.when || task.when > today) && (
+                    <button
+                      className="plan-today"
+                      disabled={isToggling}
+                      aria-label={task.title + " 오늘 시작"}
+                      onClick={() => updateTask(task, { when: today })}
+                    >
+                      오늘 시작
+                    </button>
+                  )}
+              </div>
+              {open && (
+                <div className="task-preview" id={"details-" + task.id}>
+                  {task.memo && <p>{task.memo}</p>}
+                  {!task.memo && !task.checklist.length && (
+                    <p className="muted">메모와 체크 항목이 없습니다.</p>
+                  )}
+                  {task.checklist.map((entry, i) => (
+                    <label key={i}>
+                      <input
+                        type="checkbox"
+                        checked={entry.done}
+                        disabled={isToggling}
+                        onChange={() =>
+                          updateTask(task, {
+                            checklist: task.checklist.map((value, index) =>
+                              i === index ? { ...value, done: !value.done } : value,
+                            ),
+                          })
+                        }
+                      />
+                      <span>{entry.title}</span>
+                    </label>
+                  ))}
+                  <button disabled={pendingTask?.id === task.id} onClick={() => edit(task)}>
+                    수정
                   </button>
-                )}
+                </div>
+              )}
             </li>
           );
         })}
@@ -220,29 +279,23 @@ export function Planner({
       </header>
       <main className="workspace">
         <div className="spaces">
-          {(["all", "private", "shared"] as const).map(
-            (option, i) =>
-              (active || option === "private") && (
-                <Link
-                  key={option}
-                  aria-current={scope === option ? "page" : undefined}
-                  href={
-                    baseHref(date, view === "tasks" && option === "shared" ? "calendar" : view) +
-                    "&scope=" +
-                    option
-                  }
-                >
-                  {["전체", "내 공간", "우리 공간"][i]}
-                </Link>
-              ),
-          )}
-          {mail && (
-            <details>
-              <summary>메일 · 예시</summary>
-              {mail.subject}
-              <button onClick={() => setTarget({ kind: "event", mail })}>{date} 나만 보기 일정 만들기</button>
-            </details>
-          )}
+          {view !== "notes" &&
+            (["all", "private", "shared"] as const).map(
+              (option, i) =>
+                (active || option === "private") && (
+                  <Link
+                    key={option}
+                    aria-current={scope === option ? "page" : undefined}
+                    href={
+                      baseHref(date, view === "tasks" && option === "shared" ? "calendar" : view) +
+                      "&scope=" +
+                      option
+                    }
+                  >
+                    {["전체", "내 공간", "우리 공간"][i]}
+                  </Link>
+                ),
+            )}
           <Account name={name} partner={partner} />
         </div>
         {view === "calendar" ? (
@@ -251,7 +304,7 @@ export function Planner({
             <div className="calendar-layout">
               <section className="panel calendar-panel" aria-labelledby="calendar-month">
                 <div className="month-bar">
-                  <MonthPicker date={date} label={label.month} href={href} />
+                  <MonthPicker today={today} date={date} label={label.month} href={href} />
                   <div className="month-controls">
                     {isDate(previous) && (
                       <Link className="icon-button" aria-label="이전 달" href={href(previous)}>
@@ -316,6 +369,25 @@ export function Planner({
                               className={`day-cell ${inMonth ? "" : "outside"} ${day === date ? "selected" : ""} ${day === today ? "current" : ""} ${dayHoliday ? "holiday" : ""}`}
                               key={day}
                               href={href(day)}
+                              onClick={(e) => {
+                                if (e.detail === 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
+                                  return;
+                                e.preventDefault();
+                                // 두 번째 탭을 받기 전에 날짜 이동으로 달력이 교체되지 않게 한다.
+                                window.clearTimeout(pendingDate.current?.timer);
+                                if (pendingDate.current?.day === day) {
+                                  pendingDate.current = null;
+                                  setTarget({ kind: "event", date: day });
+                                } else {
+                                  pendingDate.current = {
+                                    day,
+                                    timer: window.setTimeout(() => {
+                                      pendingDate.current = null;
+                                      router.push(href(day));
+                                    }, 350),
+                                  };
+                                }
+                              }}
                               prefetch={false}
                               aria-current={day === date ? "date" : undefined}
                               aria-label={`${displayDay} ${weekday}${description.length ? ", " + description.join(", ") : ""}`}
@@ -339,7 +411,16 @@ export function Planner({
                             <span
                               className={event.shared ? "cell-title together" : "cell-title personal"}
                               key={event.id + event.start}
-                              style={{ gridColumn: first + 1 + " / " + (last + 2), gridRow: row + 1 }}
+                              style={{
+                                color: event.color == null ? undefined : palette[event.color].ink,
+                                borderLeftColor: event.color == null ? undefined : palette[event.color].fill,
+                                backgroundColor:
+                                  event.color == null
+                                    ? undefined
+                                    : `color-mix(in srgb, ${palette[event.color].fill} 16%, white)`,
+                                gridColumn: first + 1 + " / " + (last + 2),
+                                gridRow: row + 1,
+                              }}
                             >
                               {event.title}
                             </span>
@@ -403,7 +484,13 @@ export function Planner({
                         <li className="item-row" key={event.id + ":" + event.start}>
                           <button className="item-text" onClick={() => edit(event)}>
                             <span className="agenda-time">
-                              <i className={event.shared ? "shared-dot" : "event-dot"} />
+                              <i
+                                style={{
+                                  backgroundColor:
+                                    event.color == null ? undefined : palette[event.color].fill,
+                                }}
+                                className={event.shared ? "shared-dot" : "event-dot"}
+                              />
                               {eventPeriod(event)}
                               <small>{event.shared ? "우리" : "나"}</small>
                             </span>
@@ -500,9 +587,6 @@ export function Planner({
                 {records.notes.map((note) => (
                   <li className="panel" key={note.id}>
                     <button className="note-card" onClick={() => edit(note)}>
-                      <small className={note.shared ? "together" : "personal"}>
-                        {note.shared ? "우리" : "나"}
-                      </small>
                       <strong>{note.title}</strong>
                       <span>{note.body}</span>
                       {!!note.comments?.length && <small>댓글 {note.comments.length}</small>}
@@ -523,7 +607,7 @@ export function Planner({
           active={active}
           shared={target.item ? !!target.item.shared : shared}
           target={target}
-          date={date}
+          date={target.date ?? date}
           defaultDue={view === "tasks" ? "" : date}
           close={() => setTarget(null)}
           defaultWhen={view === "tasks" ? taskStart(taskView, today) : null}

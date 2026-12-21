@@ -135,7 +135,14 @@ test("할 일을 수정하면 새로고침 후에도 유지된다", async ({ pag
   await page.getByRole("button", { name: /^전체/ }).click();
   await page.getByLabel("할 일 빠른 입력").fill(title);
   await page.getByLabel("할 일 빠른 입력").press("Enter");
-  await page.getByRole("button", { name: title, exact: true }).click();
+  const row = page.getByRole("button", { name: title, exact: true });
+  await row.click();
+  await expect(row).toHaveAttribute("aria-expanded", "true");
+  await expect(edit).toBeHidden();
+  await row.dblclick();
+  await edit.getByLabel("메모").fill("준비할 것");
+  await edit.getByRole("button", { name: "＋ 체크 항목" }).click();
+  await edit.getByLabel("체크 항목 1", { exact: true }).fill("신분증");
   await edit.getByLabel("제목").fill(renamed);
   await edit.getByLabel("마감일 (선택)").fill("2027-03-15");
   await edit.getByRole("button", { name: "저장" }).click();
@@ -143,7 +150,14 @@ test("할 일을 수정하면 새로고침 후에도 유지된다", async ({ pag
 
   await page.reload();
   await page.getByRole("button", { name: /^전체/ }).click();
-  await page.getByRole("button", { name: new RegExp(`^${renamed} 마감`) }).click();
+  const updated = page.locator(".task-record .item-text").filter({ hasText: renamed });
+  await updated.click();
+  await expect(page.getByText("준비할 것")).toBeVisible();
+  const check = page.getByRole("checkbox", { name: "신분증" });
+  await check.check();
+  await expect(updated).toContainText("체크 1/1");
+  await updated.dblclick();
+  await expect(edit.getByLabel("체크 항목 1 완료")).toBeChecked();
   await expect(edit.getByLabel("제목")).toHaveValue(renamed);
   await expect(edit.getByLabel("마감일 (선택)")).toHaveValue("2027-03-15");
 });
@@ -195,7 +209,7 @@ test("연월 이동과 여러 날 일정 제목", async ({ page }) => {
   await expect(page).toHaveURL(/2031-04-01/);
   await page.getByRole("button", { name: "선택한 날짜에 일정 추가" }).click();
   const d = page.getByRole("dialog");
-  await expect(d.getByText(/일정 색상/)).toHaveCount(0);
+  await d.getByRole("button", { name: "일정 색상 레드" }).click();
   const title = label("부산 여행");
   await d.getByLabel("제목").fill(title);
   await d.getByLabel("종일 일정").check();
@@ -203,6 +217,9 @@ test("연월 이동과 여러 날 일정 제목", async ({ page }) => {
   await d.getByRole("button", { name: "저장" }).click();
   const bar = page.locator(".cell-title").filter({ hasText: title });
   await expect(bar).toBeVisible();
+  await expect(bar).toHaveCSS("color", "rgb(206, 44, 49)");
+  await page.reload();
+  await expect(bar).toHaveCSS("color", "rgb(206, 44, 49)");
   expect((await bar.boundingBox())!.width).toBeGreaterThan(
     (await page.locator(".day-cell").first().boundingBox())!.width * 2.8,
   );
@@ -233,10 +250,14 @@ test("우리 공간에서 전체 할 일로 이동하고 날짜 입력과 완료
 
 test("공동 메모 댓글은 다시 열어도 유지된다", async ({ page }) => {
   await page.goto("/?view=notes&scope=shared");
+  await expect(page.locator(".spaces a")).toHaveCount(0);
   const title = label("모임");
   await page.getByRole("button", { name: "＋ 메모 작성" }).click();
   const d = page.getByRole("dialog");
   await d.getByLabel("제목").fill(title);
+  const share = d.getByLabel("배우자와 함께 보기 및 편집");
+  await expect(share).not.toBeChecked();
+  await share.check();
   const save = d.getByRole("button", { name: "저장" });
   await save.click();
   const card = page.getByRole("button", { name: new RegExp(title) });
@@ -244,7 +265,7 @@ test("공동 메모 댓글은 다시 열어도 유지된다", async ({ page }) =
   await d.getByLabel("댓글 작성").fill("준비 완료");
   await save.click();
   await expect(card).toContainText("댓글 1");
-  await page.reload();
+  await page.goto("/?view=notes&scope=private");
   await card.click();
   await expect(d.getByText("준비 완료")).toBeVisible();
 });
@@ -283,9 +304,25 @@ test("배우자 초대 코드를 복사하고, 자동 복사가 막히면 선택
   await panel.getByRole("button", { name: "복사" }).click();
   await expect(panel.getByRole("status")).toContainText("직접 복사해 주세요");
   expect(
-    await input.evaluate((el: HTMLInputElement) => el.value.slice(el.selectionStart ?? 0, el.selectionEnd ?? 0)),
+    await input.evaluate((el: HTMLInputElement) =>
+      el.value.slice(el.selectionStart ?? 0, el.selectionEnd ?? 0),
+    ),
   ).toBe(code);
   await page.screenshot({ path: test.info().outputPath("invite.png") });
   await panel.getByRole("button", { name: "닫기" }).click();
   await expect(panel).toBeHidden();
+});
+
+test("날짜 한 번 선택과 다른 날 더블클릭으로 일정 추가", async ({ page }) => {
+  await page.goto("/?date=2033-03-01&scope=private");
+  await expect(page.getByText(/메일 · 예시/)).toHaveCount(0);
+  await page.locator('.day-cell[href*="2033-03-08"]').click();
+  await expect(page).toHaveURL(/2033-03-08/);
+  await page.locator('.day-cell[href*="2033-03-22"]').dblclick();
+  const editor = page.getByRole("dialog", { name: "일정 추가" });
+  await expect(editor.getByLabel("시작 (서울)")).toHaveValue("2033-03-22T09:00");
+  await editor.getByLabel("제목").fill(label("날짜 더블클릭"));
+  await editor.getByRole("button", { name: "저장" }).click();
+  await expect(page).toHaveURL(/2033-03-22&scope=private/);
+  await expect(page.getByRole("button", { name: /날짜 더블클릭/ }).first()).toBeVisible();
 });

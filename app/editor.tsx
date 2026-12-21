@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { TaskTitle } from "./task-title";
+import { Swatches } from "./colors";
 import { palette, spaceColor } from "../lib/colors";
 import { addDays, localTime } from "../lib/calendar";
 import { repeatLabels, type Kind, type RecordItem, type Repeat } from "../lib/records";
@@ -15,7 +16,7 @@ export const itemNames: Record<Kind, string> = {
 
 export type EditTarget = {
   kind: Kind;
-  mail?: { subject: string; title: string; location: string; time: string };
+  date?: string;
   item?: RecordItem;
 };
 
@@ -60,9 +61,9 @@ export function Editor({
   const [checklist, setChecklist] = useState(task?.checklist ?? []);
   const event = item?.kind === "event" ? item : undefined;
   const [sharing, setSharing] = useState(false);
-  const mail = target.mail;
-  const [shared, setShared] = useState(mail ? false : initialShared);
-  const canChoose = kind === "event" && !item && !mail && active;
+  const [color, setColor] = useState<number | null>(event?.color ?? null);
+  const [shared, setShared] = useState(initialShared);
+  const canChoose = kind === "event" && !item && active;
   const anchor = event?.series ?? event;
   const taskWhen = item?.kind === "task" ? item.when : defaultWhen;
   const [whenType, setWhenType] = useState(
@@ -73,10 +74,10 @@ export function Editor({
   const [allDay, setAllDay] = useState(event?.allDay ?? false);
   // 종일 전환 후 다시 계산하면 저장된 시각을 날짜로 잘못 읽으므로 처음 한 번만 계산한다.
   const [start, setStart] = useState(() =>
-    anchor ? (allDay ? anchor.start : localTime(anchor.start)) : date + "T" + (mail?.time ?? "09:00"),
+    anchor ? (allDay ? anchor.start : localTime(anchor.start)) : date + "T09:00",
   );
   const [end, setEnd] = useState(() =>
-    anchor ? (allDay ? addDays(anchor.end, -1) : localTime(anchor.end)) : date + (mail ? "T16:00" : "T10:00"),
+    anchor ? (allDay ? addDays(anchor.end, -1) : localTime(anchor.end)) : date + "T10:00",
   );
   const [repeat, setRepeat] = useState<Repeat>(event?.repeat ?? "none");
   const [pending, setPending] = useState(false);
@@ -96,6 +97,7 @@ export function Editor({
     const body = fields.get("body");
     const values = {
       event: {
+        color,
         location: fields.get("location"),
         title,
         allDay,
@@ -133,7 +135,6 @@ export function Editor({
       return;
     }
     await send(item ? "PUT" : "POST", {
-      action: mail ? "mail" : undefined,
       shared,
       version: item?.version,
       kind,
@@ -186,7 +187,18 @@ export function Editor({
           </button>
         </div>
         <fieldset className="form-fields" disabled={pending || confirmDelete}>
-          {canChoose ? (
+          {kind === "note" ? (
+            item ? (
+              shared && <p className="muted">배우자와 함께 편집하는 메모입니다.</p>
+            ) : (
+              active && (
+                <label className="checkbox-label">
+                  <input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} />{" "}
+                  배우자와 함께 보기 및 편집
+                </label>
+              )
+            )
+          ) : canChoose ? (
             <div>
               <div className="destination" role="group" aria-label="저장 공간">
                 {([false, true] as const).map((common) => (
@@ -202,7 +214,7 @@ export function Editor({
                 ))}
               </div>
               <p className="muted access-hint" role="status">
-                {shared ? "배우자도 일정과 메모를 보고 수정할 수 있어요." : "나만 볼 수 있는 일정입니다."}
+                {shared ? "배우자도 일정을 보고 수정할 수 있어요." : "나만 볼 수 있는 일정입니다."}
               </p>
             </div>
           ) : (
@@ -231,13 +243,25 @@ export function Editor({
                   required
                   autoFocus
                   placeholder="제목을 입력하세요"
-                  defaultValue={item && "title" in item ? item.title : (mail?.title ?? "")}
+                  defaultValue={item && "title" in item ? item.title : ""}
                 />
               )}
             </label>
           )}
           {kind === "event" && (
             <>
+              {!sharing && (
+                <section className="event-colors">
+                  <div>
+                    <strong>일정 색상</strong>
+                    <span>{color === null ? "기본색" : palette[color].name}</span>
+                    <button type="button" onClick={() => setColor(null)} disabled={color === null}>
+                      기본색으로
+                    </button>
+                  </div>
+                  <Swatches name="일정 색상" selected={color} choose={setColor} />
+                </section>
+              )}
               <label className="checkbox-label">
                 <input
                   type="checkbox"
@@ -270,11 +294,7 @@ export function Editor({
               </div>
               <label>
                 장소
-                <input
-                  name="location"
-                  maxLength={200}
-                  defaultValue={event?.location ?? mail?.location ?? ""}
-                />
+                <input name="location" maxLength={200} defaultValue={event?.location ?? ""} />
               </label>
               {sharing ? (
                 <label>
