@@ -241,6 +241,10 @@ i.shared-dot{border-radius:2px}
 .account { margin-left:auto; min-width:0; }
 .spaces > :is(a,button,summary),.spaces .account button,.spaces details :is(button,summary) {padding:10px;cursor:pointer;overflow-wrap:anywhere;transition:background var(--motion);border-radius:var(--radius)}
 .spaces :is([aria-current],a:hover,button:not(.primary-button):not([aria-pressed]):hover,summary:hover){background:var(--tint);color:var(--accent-dark)}
+.invite-code { display:flex; flex-wrap:wrap; gap:var(--step); align-items:end; flex-basis:100%; min-width:0; }
+.invite-code label { flex:1 1 220px; min-width:0; }
+.invite-code input { display:block; width:100%; margin-top:4px; padding:10px; border:1px solid var(--input-line); border-radius:var(--radius); }
+.invite-code p { flex-basis:100%; }
 .login { width:min(92%,var(--form-width));margin:8vh auto;padding:24px; }
 .login label,.login :is(input:not([type=checkbox]),select){display:block;margin:12px 0}
 .login :is(input:not([type=checkbox]),select){width:100%;border:1px solid var(--input-line);padding:10px;border-radius:var(--radius)}

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 async function session(action: string, fields: object = {}) {
   const response = await fetch("/api/session", {
@@ -22,6 +22,9 @@ export function Account({ name, partner }: { name?: string; partner?: boolean | 
   const [mode, setMode] = useState("login");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [invite, setInvite] = useState("");
+  const [copyStatus, setCopyStatus] = useState("");
+  const inviteInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const reset = () => {
       document.body.hidden = true;
@@ -44,11 +47,26 @@ export function Account({ name, partner }: { name?: string; partner?: boolean | 
     setBusy(true);
     try {
       const code = await session(action, values);
-      if (code) setMessage("15분 동안 유효한 초대 코드 · " + code);
+      if (code) {
+        setInvite(code);
+        setCopyStatus("");
+        setMessage("");
+      }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "다시 시도해 주세요.");
     } finally {
       setBusy(false);
+    }
+  }
+  async function copyInvite() {
+    try {
+      await navigator.clipboard.writeText(invite);
+      setCopyStatus("복사했습니다.");
+    } catch {
+      // 클립보드가 차단된 브라우저에서는 바로 복사할 수 있게 코드를 선택해 둔다.
+      inviteInput.current?.focus();
+      inviteInput.current?.select();
+      setCopyStatus("자동 복사가 안 됩니다. 선택된 코드를 직접 복사해 주세요.");
     }
   }
   if (name)
@@ -78,6 +96,19 @@ export function Account({ name, partner }: { name?: string; partner?: boolean | 
           <button role="status" onClick={() => setMessage("")}>
             {message} ×
           </button>
+        )}
+        {invite && (
+          <div className="invite-code" role="group" aria-label="배우자 초대 코드">
+            <label>
+              초대 코드 (15분 동안 유효)
+              <input ref={inviteInput} readOnly value={invite} onFocus={(e) => e.currentTarget.select()} />
+            </label>
+            <button className="primary-button" onClick={() => void copyInvite()}>
+              복사
+            </button>
+            <button onClick={() => setInvite("")}>닫기</button>
+            <p role="status">{copyStatus}</p>
+          </div>
         )}
       </div>
     );
