@@ -1,13 +1,20 @@
 "use client";
 import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { tasksForList, taskLists, type TaskList } from "../lib/task-lists";
+import { TaskTitle } from "./task-title";
+import { groupTasks, tasksForList, taskLists, type TaskList } from "../lib/task-lists";
 import { addDays } from "../lib/calendar";
 import type { Task } from "../lib/records";
 import { changeRecord } from "./editor";
 
 export function taskStart(list: TaskList, today: string) {
-  return list === "today" ? today : list === "upcoming" ? addDays(today, 1) : list === "someday" ? "someday" : null;
+  return list === "today"
+    ? today
+    : list === "upcoming"
+      ? addDays(today, 1)
+      : list === "someday"
+        ? "someday"
+        : null;
 }
 
 export function TaskWorkspace({
@@ -16,8 +23,6 @@ export function TaskWorkspace({
   list,
   select,
   render,
-  project,
-  chooseProject,
   error,
 }: {
   tasks: Task[];
@@ -25,61 +30,51 @@ export function TaskWorkspace({
   list: TaskList;
   select: (list: TaskList) => void;
   render: (tasks: Task[]) => ReactNode;
-  project: string;
-  chooseProject: (name: string) => void;
   error: string;
 }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
-  const projects = [...new Set(tasks.map((t) => t.project).filter(Boolean))].sort();
-  const scoped = project ? tasks.filter((t) => t.project === project) : tasks;
-  const visible = tasksForList(scoped, list, today).filter((task) =>
-    [task.title, task.project, task.memo, ...task.checklist.map((c) => c.title)]
-      .join(" ")
-      .toLowerCase()
-      .includes(query.toLowerCase().trim()),
-  );
-  const when = taskStart(list, today);
+  const [when, setWhen] = useState(taskStart(list, today));
+  const [due, setDue] = useState("");
+  const searching = !!query.trim();
+  const visible = searching
+    ? tasks.filter((task) =>
+        [task.title, task.project, task.memo, ...task.checklist.map((c) => c.title)]
+          .join(" ")
+          .toLowerCase()
+          .includes(query.toLowerCase().trim()),
+      )
+    : tasksForList(tasks, list, today);
+  const groups = groupTasks(visible, searching ? "all" : list, today);
+  const tomorrow = addDays(today, 1);
   return (
     <div className="task-sections">
       <div className="task-filters" role="group" aria-label="할 일 보기">
         {(Object.keys(taskLists) as TaskList[]).map((key) => (
           <button
             key={key}
-            aria-pressed={list === key}
+            aria-pressed={!searching && list === key}
             onClick={() => {
               select(key);
-              if (key === "inbox") chooseProject("");
+              setWhen(taskStart(key, today));
+              setDue("");
               setQuery("");
             }}
           >
             {taskLists[key]}
-            <small>{tasksForList(key === "inbox" ? tasks : scoped, key, today).length}</small>
+            <small>{tasksForList(tasks, key, today).length}</small>
           </button>
         ))}
       </div>
       <section className="collection-panel" aria-labelledby="open-tasks">
         <div className="task-tools">
-          <h2 id="open-tasks">{taskLists[list]}</h2>
-          <select
-            aria-label="프로젝트 필터"
-            value={project}
-            onChange={(e) => {
-              chooseProject(e.target.value);
-              if (list === "inbox") select("all");
-            }}
-          >
-            <option value="">모든 프로젝트</option>
-            {[...new Set([...projects, project])].filter(Boolean).map((p) => (
-              <option key={p}>{p}</option>
-            ))}
-          </select>
+          <h2 id="open-tasks">{searching ? "검색 결과 · " + visible.length + "건" : taskLists[list]}</h2>
           <input
             type="search"
             aria-label="할 일 검색"
-            placeholder="할 일 검색"
+            placeholder="완료 포함 검색"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -95,8 +90,20 @@ export function TaskWorkspace({
               setBusy(true);
               setFailure("");
               try {
-                await changeRecord("POST", { kind: "task", title, when, due: null, project, completed: false });
+                const response = await changeRecord("POST", {
+                  kind: "task",
+                  title,
+                  when,
+                  due: due || null,
+                  completed: false,
+                });
+                const destination = tasksForList([await response.json()], list, today).length ? list : "all";
+                select(destination);
+                setWhen(taskStart(destination, today));
+                setDue("");
                 form.reset();
+                const field = form.querySelector("textarea");
+                if (field) field.style.height = "auto";
                 setQuery("");
                 router.refresh();
               } catch (err) {
@@ -106,14 +113,43 @@ export function TaskWorkspace({
               }
             }}
           >
-            <input
-              name="title"
-              required
-              maxLength={120}
-              readOnly={busy}
-              aria-label="할 일 빠른 입력"
-              placeholder={list === "upcoming" ? "내일 시작할 일 입력" : taskLists[list] + "에 할 일 추가"}
-            />
+            <TaskTitle readOnly={busy} aria-label="할 일 빠른 입력" placeholder="할 일을 입력하세요" />
+            <fieldset className="quick-dates" disabled={busy}>
+              <legend className="sr-only">시작일 선택</legend>
+              {[
+                [today, "오늘"],
+                [tomorrow, "내일"],
+                ["someday", "언젠가"],
+              ].map(([value, label]) => (
+                <button
+                  key={value}
+                  aria-label={"시작일 " + label}
+                  type="button"
+                  aria-pressed={when === value}
+                  onClick={() => setWhen(when === value ? null : value)}
+                >
+                  {label}
+                </button>
+              ))}
+              <label>
+                시작
+                <input
+                  aria-label="빠른 입력 시작일"
+                  type="date"
+                  value={when === "someday" ? "" : (when ?? "")}
+                  onChange={(e) => setWhen(e.target.value || null)}
+                />
+              </label>
+              <label>
+                마감
+                <input
+                  aria-label="빠른 입력 마감일"
+                  type="date"
+                  value={due}
+                  onChange={(e) => setDue(e.target.value)}
+                />
+              </label>
+            </fieldset>
             <button className="primary-button" disabled={busy}>
               추가
             </button>
@@ -125,7 +161,15 @@ export function TaskWorkspace({
           </p>
         )}
         {visible.length ? (
-          render(visible)
+          groups.map(([day, items]) => (
+            <section className="task-day" key={day}>
+              <h3>
+                {day === today ? "오늘 · " : day === tomorrow ? "내일 · " : ""}
+                {day} <small>{items.length}</small>
+              </h3>
+              {render(items)}
+            </section>
+          ))
         ) : (
           <p className="empty">{query ? "검색 결과가 없습니다." : "이 목록에 할 일이 없습니다."}</p>
         )}

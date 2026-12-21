@@ -48,7 +48,10 @@ test("일정을 추가하고 수정한 뒤 삭제한다", async ({ page }) => {
   await expect(updated).toBeVisible();
 
   await page.reload();
-  await page.getByRole("button", { name: new RegExp(renamed) }).first().click();
+  await page
+    .getByRole("button", { name: new RegExp(renamed) })
+    .first()
+    .click();
   const remove = page.getByRole("dialog", { name: "일정 수정" });
   await remove.getByRole("button", { name: "삭제" }).click();
   await remove.getByRole("button", { name: "삭제 확인" }).click();
@@ -183,3 +186,80 @@ for (const [view, name] of [
     await expect(editor).toBeHidden();
   });
 }
+
+test("연월 이동과 여러 날 일정 제목", async ({ page }) => {
+  await page.goto("/?date=2026-01-01");
+  await page.locator("#calendar-month button").click();
+  await page.getByLabel("연도").fill("2031");
+  await page.getByRole("button", { name: "4월", exact: true }).click();
+  await expect(page).toHaveURL(/2031-04-01/);
+  await page.getByRole("button", { name: "선택한 날짜에 일정 추가" }).click();
+  const d = page.getByRole("dialog");
+  await expect(d.getByText(/일정 색상/)).toHaveCount(0);
+  const title = label("부산 여행");
+  await d.getByLabel("제목").fill(title);
+  await d.getByLabel("종일 일정").check();
+  await d.getByLabel("종료일 (포함)").fill("2031-04-03");
+  await d.getByRole("button", { name: "저장" }).click();
+  const bar = page.locator(".cell-title").filter({ hasText: title });
+  await expect(bar).toBeVisible();
+  expect((await bar.boundingBox())!.width).toBeGreaterThan(
+    (await page.locator(".day-cell").first().boundingBox())!.width * 2.8,
+  );
+  await expectNoHorizontalOverflow(page);
+});
+
+test("우리 공간에서 전체 할 일로 이동하고 날짜 입력과 완료 검색", async ({ page }) => {
+  await page.goto("/?scope=shared");
+  await page.getByRole("navigation").getByRole("link", { name: "할 일" }).click();
+  await expect(page).toHaveURL(/view=tasks&scope=all/);
+  await expect(page.getByLabel("프로젝트 필터")).toHaveCount(0);
+  const title = label("날짜별 " + "긴제목".repeat(28));
+  const input = page.getByLabel("할 일 빠른 입력");
+  await input.fill(title);
+  await page.getByLabel("빠른 입력 시작일").fill("2032-05-07");
+  await page.getByLabel("빠른 입력 마감일").fill("2032-05-10");
+  await expectNoHorizontalOverflow(page);
+  await input.press("Enter");
+  const group = page.locator(".task-day").filter({ hasText: title });
+  await expect(group.getByRole("heading")).toContainText("2032-05-07");
+  const box = page.getByRole("checkbox", { name: title + " 완료" });
+  await box.check();
+  await expect(box).toHaveCount(0);
+  await page.getByLabel("할 일 검색").fill(title);
+  await expect(box).toBeChecked();
+  await expectNoHorizontalOverflow(page);
+});
+
+test("공동 메모 댓글은 다시 열어도 유지된다", async ({ page }) => {
+  await page.goto("/?view=notes&scope=shared");
+  const title = label("모임");
+  await page.getByRole("button", { name: "＋ 메모 작성" }).click();
+  const d = page.getByRole("dialog");
+  await d.getByLabel("제목").fill(title);
+  const save = d.getByRole("button", { name: "저장" });
+  await save.click();
+  const card = page.getByRole("button", { name: new RegExp(title) });
+  await card.click();
+  await d.getByLabel("댓글 작성").fill("준비 완료");
+  await save.click();
+  await expect(card).toContainText("댓글 1");
+  await page.reload();
+  await card.click();
+  await expect(d.getByText("준비 완료")).toBeVisible();
+});
+
+test("좌우로 쓸어 연도 경계를 이동해도 공간은 유지된다", async ({ page }) => {
+  await page.goto("/?date=2026-12-12&scope=private");
+  const grid = page.locator(".calendar-grid");
+  const swipe = async (from: number, to: number) => {
+    await grid.dispatchEvent("touchstart", { touches: [{ identifier: 1, clientX: from, clientY: 300 }] });
+    await grid.dispatchEvent("touchend", { changedTouches: [{ identifier: 1, clientX: to, clientY: 300 }] });
+  };
+  await expect(async () => {
+    await swipe(300, 100);
+    await expect(page).toHaveURL(/date=2027-01-01&scope=private/, { timeout: 900 });
+  }).toPass({ timeout: 4000 });
+  await swipe(100, 300);
+  await expect(page).toHaveURL(/date=2026-12-01&scope=private/);
+});

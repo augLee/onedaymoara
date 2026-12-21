@@ -1,4 +1,4 @@
-import { isColorIndex, type Colors } from "./colors";
+import { isColorIndex } from "./colors";
 import { randomUUID } from "node:crypto";
 import { root, type Member } from "./accounts";
 import type { Scope } from "./records";
@@ -43,7 +43,10 @@ function database(member: Member, shared: boolean) {
     // 개인·공동 DB 모두 기존 테이블을 변경하기 전에 각각 백업한다.
     const eventColumns = db.prepare("PRAGMA table_info(events)").all();
     const taskColumns = db.prepare("PRAGMA table_info(tasks)").all();
+    const noteColumns = db.prepare("PRAGMA table_info(notes)").all();
+    const addComments = noteColumns.length > 0 && !noteColumns.some((c) => c.name === "comments");
     const upgrade =
+      addComments ||
       (eventColumns.length > 0 && !eventColumns.some((c) => c.name === "color")) ||
       (!shared && taskColumns.length > 0 && !taskColumns.some((c) => c.name === "checklist"));
     if (upgrade) {
@@ -69,13 +72,14 @@ function database(member: Member, shared: boolean) {
         scheduled TEXT
       ) STRICT;
       CREATE TABLE IF NOT EXISTS notes (
-        id TEXT PRIMARY KEY, title TEXT NOT NULL, body TEXT NOT NULL
+        id TEXT PRIMARY KEY, title TEXT NOT NULL, body TEXT NOT NULL, comments TEXT NOT NULL DEFAULT '[]'
       ) STRICT;
       CREATE TABLE IF NOT EXISTS journals (date TEXT PRIMARY KEY, body TEXT NOT NULL) STRICT;
       CREATE INDEX IF NOT EXISTS events_by_start ON events (allDay, start);
       CREATE INDEX IF NOT EXISTS tasks_by_due ON tasks (due);
     `);
     db.exec("BEGIN IMMEDIATE");
+    if (addComments) db.exec("ALTER TABLE notes ADD COLUMN comments TEXT NOT NULL DEFAULT '[]'");
     const columns = new Set(
       db
         .prepare("PRAGMA table_info(events)")
@@ -93,10 +97,8 @@ function database(member: Member, shared: boolean) {
     ) {
       db.exec("ALTER TABLE tasks ADD COLUMN scheduled TEXT");
     }
+    // 공간 색상 설정(calendar_colors)은 없앴다. 기존 DB의 테이블과 값은 지우지 않고 더 쓰지 않는다.
     if (!shared) {
-      db.exec(
-        "CREATE TABLE IF NOT EXISTS calendar_colors(id INTEGER PRIMARY KEY CHECK(id=1), personal INTEGER NOT NULL, shared INTEGER NOT NULL) STRICT",
-      );
       const fields = db.prepare("PRAGMA table_info(tasks)").all();
       if (!fields.some((c) => c.name === "checklist")) {
         db.exec(`ALTER TABLE tasks ADD COLUMN project TEXT NOT NULL DEFAULT '';
@@ -104,7 +106,8 @@ function database(member: Member, shared: boolean) {
           ALTER TABLE tasks ADD COLUMN checklist TEXT NOT NULL DEFAULT '[]';`);
       }
     }
-    if (!columns.has("color")) db.exec("ALTER TABLE events ADD COLUMN color INTEGER CHECK(color BETWEEN 0 AND 9)");
+    if (!columns.has("color"))
+      db.exec("ALTER TABLE events ADD COLUMN color INTEGER CHECK(color BETWEEN 0 AND 9)");
     if (!columns.has("location")) db.exec("ALTER TABLE events ADD COLUMN location TEXT NOT NULL DEFAULT ''");
     for (const table of Object.values(tableFor)) {
       if (
@@ -127,22 +130,14 @@ function database(member: Member, shared: boolean) {
   }
 }
 
-export function readColors(member: Member): Colors {
-  const row = database(member, false).prepare("SELECT personal, shared FROM calendar_colors WHERE id=1").get();
-  return row ? { personal: Number(row.personal), shared: Number(row.shared) } : { personal: 0, shared: 1 };
-}
-export function saveColors(member: Member, colors: Colors) {
-  database(member, false)
-    .prepare("INSERT OR REPLACE INTO calendar_colors VALUES(1,?,?)")
-    .run(colors.personal, colors.shared);
-}
 function taskFromRow(row: Record<string, unknown>) {
   return { ...row, completed: Boolean(row.completed), checklist: JSON.parse(String(row.checklist)) } as Task;
 }
 /** 월 조회는 월과 겹치는 일정과 해당 월의 마감일 및 기록을 반환한다. */
 export function readRecords(member: Member, view: View, date: string, scope: Scope): Records {
   const personal = scope === "shared" ? null : readSpace(database(member, false), view, date, false);
-  if (personal && (!member.active || scope === "private" || view === "tasks" || view === "inbox")) return personal;
+  if (personal && (!member.active || scope === "private" || view === "tasks" || view === "inbox"))
+    return personal;
   const common = readSpace(database(member, true), view, date, true);
   if (!personal) return common;
   personal.events.push(...common.events);
@@ -155,7 +150,7 @@ function readSpace(db: DatabaseSync, view: View, selectedDate: string, shared: b
     records.notes = db
       .prepare("SELECT 'note' AS kind, * FROM notes ORDER BY rowid DESC")
       .all()
-      .map((row) => ({ ...row, shared }) as Note);
+      .map((row) => ({ ...row, shared, comments: JSON.parse(String(row.comments)) }) as Note);
     return records;
   }
   if (view === "tasks" || view === "inbox") {
@@ -187,7 +182,9 @@ function readSpace(db: DatabaseSync, view: View, selectedDate: string, shared: b
   `,
     )
     .all(next, first, nextMonthStart, monthStart)
-    .flatMap((row) => occurrencesInMonth({ ...row, shared, allDay: Boolean(row.allDay) } as Event, first, next))
+    .flatMap((row) =>
+      occurrencesInMonth({ ...row, shared, allDay: Boolean(row.allDay) } as Event, first, next),
+    )
     .sort((left, right) => left.start.localeCompare(right.start) || left.id.localeCompare(right.id));
   if (shared) return records;
   records.tasks = db
@@ -226,7 +223,11 @@ function kindOf(value: unknown): Kind {
 
 function recordId(kind: Kind, id: unknown) {
   if (kind === "journal" && isDate(id)) return id;
-  if (kind !== "journal" && typeof id === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id))
+  if (
+    kind !== "journal" &&
+    typeof id === "string" &&
+    /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)
+  )
     return id;
   throw new RecordError("항목 ID를 확인해 주세요.");
 }
@@ -237,12 +238,13 @@ function parseRecord(input: Record<string, unknown>, kind: Kind, id: string): Re
     return { kind, id, date: id, body: text(input.body, "본문", 20000) };
   }
   const title = text(input.title, "제목", 120);
-  if (kind === "note") return { kind, id, title, body: text(input.body, "본문", 20000, false) };
+  if (kind === "note") return { kind, id, title, body: text(input.body, "본문", 20000, false), comments: [] };
   if (kind === "task") {
     if (input.due !== null && !isDate(input.due)) throw new RecordError("마감일을 확인해 주세요.");
     if (typeof input.completed !== "boolean") throw new RecordError("완료 상태를 확인해 주세요.");
     const when = input.when === undefined ? null : input.when;
-    if (when !== null && when !== "someday" && !isDate(when)) throw new RecordError("시작일을 확인해 주세요.");
+    if (when !== null && when !== "someday" && !isDate(when))
+      throw new RecordError("시작일을 확인해 주세요.");
     const raw = input.checklist ?? [];
     if (!Array.isArray(raw) || raw.length > 100) throw new RecordError("체크리스트는 100개까지 가능합니다.");
     const checklist = raw.map((entry: unknown) => {
@@ -289,7 +291,12 @@ function parseRecord(input: Record<string, unknown>, kind: Kind, id: string): Re
     repeatUntil,
   };
   if (input.allDay === true) {
-    if (!isDate(input.start) || !isDate(input.end) || input.end < input.start || !isDate(addDays(input.end, 1))) {
+    if (
+      !isDate(input.start) ||
+      !isDate(input.end) ||
+      input.end < input.start ||
+      !isDate(addDays(input.end, 1))
+    ) {
       throw new RecordError("종료일은 시작일과 같거나 이후여야 합니다.");
     }
     // 달력과 입력 화면에서는 마지막 날을 포함하고, 저장할 때는 배타적 종료일을 사용한다.
@@ -300,7 +307,8 @@ function parseRecord(input: Record<string, unknown>, kind: Kind, id: string): Re
   }
   const start = toUtc(input.start);
   const end = toUtc(input.end);
-  if (!start || !end || end <= start) throw new RecordError("종료 시각은 유효한 시작 시각보다 늦어야 합니다.");
+  if (!start || !end || end <= start)
+    throw new RecordError("종료 시각은 유효한 시작 시각보다 늦어야 합니다.");
   return { kind, id, title, allDay: false, start, end, ...details };
 }
 
@@ -355,10 +363,10 @@ function write(db: DatabaseSync, item: RecordItem, create: boolean) {
   return db
     .prepare(
       create
-        ? "INSERT INTO notes (title, body, id) VALUES (?, ?, ?)"
-        : "UPDATE notes SET title = ?, body = ? WHERE id = ?",
+        ? "INSERT INTO notes (title, body, comments, id) VALUES (?, ?, ?, ?)"
+        : "UPDATE notes SET title = ?, body = ?, comments = ? WHERE id = ?",
     )
-    .run(item.title, item.body, item.id);
+    .run(item.title, item.body, JSON.stringify(item.comments), item.id);
 }
 
 export function mutateRecord(member: Member, method: "POST" | "PUT" | "DELETE", payload: unknown) {
@@ -374,7 +382,10 @@ export function mutateRecord(member: Member, method: "POST" | "PUT" | "DELETE", 
     const shared = input.action === "share";
     if (shared) {
       const source = recordId("event", input.source);
-      if (input.confirm !== true || !database(member, false).prepare("SELECT 1 FROM events WHERE id=?").get(source))
+      if (
+        input.confirm !== true ||
+        !database(member, false).prepare("SELECT 1 FROM events WHERE id=?").get(source)
+      )
         throw new RecordError("공유할 일정을 확인해 주세요.", 404);
     }
     // 메일과 원본의 메모, 반복 조건, 식별자는 저장하지 않는다.
@@ -401,7 +412,8 @@ export function mutateRecord(member: Member, method: "POST" | "PUT" | "DELETE", 
       db.exec("COMMIT");
       return null;
     }
-    if (kind === "event" && previous && input.color === undefined) input = { ...input, color: previous.color };
+    if (kind === "event" && previous && input.color === undefined)
+      input = { ...input, color: previous.color };
     if (kind === "task" && previous)
       input = {
         when: previous.scheduled,
@@ -411,11 +423,27 @@ export function mutateRecord(member: Member, method: "POST" | "PUT" | "DELETE", 
         ...input,
       };
     const item = parseRecord(input, kind, id);
+    if (item.kind === "note") {
+      // 클라이언트가 보낸 이력은 무시하고 잠금 안에서 현재 이력에만 덧붙인다.
+      if (previous) item.comments = JSON.parse(String(previous.comments));
+      if (input.comment !== undefined) {
+        item.comments.push({
+          author: member.name,
+          createdAt: new Date().toISOString(),
+          body: text(input.comment, "댓글", 2000),
+        });
+      }
+    }
     if (!write(db, item, create).changes) throw new RecordError("이미 작성한 하루 기록입니다.", 409);
     const version = randomUUID(),
       author = String(previous?.author || member.name),
       editor = member.name;
-    db.prepare(`UPDATE ${table} SET version=?,author=?,editor=? WHERE ${key}=?`).run(version, author, editor, id);
+    db.prepare(`UPDATE ${table} SET version=?,author=?,editor=? WHERE ${key}=?`).run(
+      version,
+      author,
+      editor,
+      id,
+    );
     db.exec("COMMIT");
     return kind === "task" || kind === "journal"
       ? { ...item, version }

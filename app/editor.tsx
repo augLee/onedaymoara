@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Swatches } from "./colors";
-import { palette, type Colors } from "../lib/colors";
+import { TaskTitle } from "./task-title";
+import { palette, spaceColor } from "../lib/colors";
 import { addDays, localTime } from "../lib/calendar";
 import { repeatLabels, type Kind, type RecordItem, type Repeat } from "../lib/records";
 
@@ -29,28 +29,27 @@ export async function changeRecord(method: "POST" | "PUT" | "DELETE", payload: o
     const result = await response.json().catch(() => null);
     throw new Error(result?.error || "저장 요청에 실패했습니다. 잠시 후 다시 시도해 주세요.");
   }
+  return response;
 }
 
 export function Editor({
   active,
-  colors,
   shared: initialShared,
   target,
   date,
   projects,
-  defaultProject,
+
   defaultDue,
   defaultWhen,
   close,
   changed,
 }: {
   shared: boolean;
-  colors: Colors;
   active: boolean;
   target: EditTarget;
   date: string;
   projects: string[];
-  defaultProject: string;
+
   defaultDue: string;
   defaultWhen: string | null;
   close: () => void;
@@ -63,12 +62,12 @@ export function Editor({
   const [sharing, setSharing] = useState(false);
   const mail = target.mail;
   const [shared, setShared] = useState(mail ? false : initialShared);
-  const [color, setColor] = useState<number | null>(event?.color ?? null);
-  const defaultColor = colors[shared ? "shared" : "personal"];
   const canChoose = kind === "event" && !item && !mail && active;
   const anchor = event?.series ?? event;
   const taskWhen = item?.kind === "task" ? item.when : defaultWhen;
-  const [whenType, setWhenType] = useState(taskWhen === "someday" ? "someday" : taskWhen ? "date" : "anytime");
+  const [whenType, setWhenType] = useState(
+    taskWhen === "someday" ? "someday" : taskWhen ? "date" : "anytime",
+  );
   const [whenDate, setWhenDate] = useState(taskWhen && taskWhen !== "someday" ? taskWhen : "");
   const dialog = useRef<HTMLDialogElement>(null);
   const [allDay, setAllDay] = useState(event?.allDay ?? false);
@@ -97,7 +96,6 @@ export function Editor({
     const body = fields.get("body");
     const values = {
       event: {
-        color,
         location: fields.get("location"),
         title,
         allDay,
@@ -116,7 +114,7 @@ export function Editor({
         checklist: checklist.filter((c) => c.title.trim()),
         completed: fields.has("completed"),
       },
-      note: { title, body },
+      note: { title, body, comment: fields.get("comment") || undefined },
       journal: { date, body },
     };
     if (sharing) {
@@ -151,7 +149,9 @@ export function Editor({
     try {
       await changeRecord(method, payload);
       changed(
-        method === "POST" && kind === "event" ? { shared: sharing || shared, date: start.slice(0, 10) } : undefined,
+        method === "POST" && kind === "event"
+          ? { shared: sharing || shared, date: start.slice(0, 10) }
+          : undefined,
       );
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "변경을 저장하지 못했습니다.");
@@ -196,7 +196,7 @@ export function Editor({
                     aria-pressed={shared === common}
                     onClick={() => setShared(common)}
                   >
-                    <i style={{ background: palette[colors[common ? "shared" : "personal"]][1] }} />
+                    <i style={{ background: palette[spaceColor[common ? "shared" : "personal"]].ink }} />
                     {common ? "우리 공간" : "내 공간"}
                   </button>
                 ))}
@@ -222,31 +222,28 @@ export function Editor({
           {kind !== "journal" && (
             <label>
               제목
-              <input
-                name="title"
-                maxLength={120}
-                required
-                autoFocus
-                placeholder="제목을 입력하세요"
-                defaultValue={item && "title" in item ? item.title : (mail?.title ?? "")}
-              />
+              {kind === "task" ? (
+                <TaskTitle autoFocus placeholder="제목을 입력하세요" defaultValue={task?.title} />
+              ) : (
+                <input
+                  name="title"
+                  maxLength={120}
+                  required
+                  autoFocus
+                  placeholder="제목을 입력하세요"
+                  defaultValue={item && "title" in item ? item.title : (mail?.title ?? "")}
+                />
+              )}
             </label>
           )}
           {kind === "event" && (
             <>
-              {!sharing && (
-                <div className="event-colors">
-                  <div className="color-row">
-                    <span>일정 색상 · {palette[color ?? defaultColor][0]}</span>
-                    <button type="button" aria-pressed={color === null} onClick={() => setColor(null)}>
-                      공간 기본색
-                    </button>
-                  </div>
-                  <Swatches name="일정 색상" selected={color} choose={setColor} />
-                </div>
-              )}
               <label className="checkbox-label">
-                <input type="checkbox" checked={allDay} onChange={(event) => toggleAllDay(event.target.checked)} />{" "}
+                <input
+                  type="checkbox"
+                  checked={allDay}
+                  onChange={(event) => toggleAllDay(event.target.checked)}
+                />{" "}
                 종일 일정
               </label>
               <div className="date-fields">
@@ -273,7 +270,11 @@ export function Editor({
               </div>
               <label>
                 장소
-                <input name="location" maxLength={200} defaultValue={event?.location ?? mail?.location ?? ""} />
+                <input
+                  name="location"
+                  maxLength={200}
+                  defaultValue={event?.location ?? mail?.location ?? ""}
+                />
               </label>
               {sharing ? (
                 <label>
@@ -335,7 +336,7 @@ export function Editor({
                   maxLength={60}
                   list="projects"
                   placeholder="선택하거나 새 이름 입력"
-                  defaultValue={task?.project ?? defaultProject}
+                  defaultValue={task?.project ?? ""}
                 />
               </label>
               <datalist id="projects">
@@ -364,7 +365,11 @@ export function Editor({
               )}
               <label>
                 마감일 (선택)
-                <input name="due" type="date" defaultValue={item?.kind === "task" ? (item.due ?? "") : defaultDue} />
+                <input
+                  name="due"
+                  type="date"
+                  defaultValue={item?.kind === "task" ? (item.due ?? "") : defaultDue}
+                />
               </label>
               <label>
                 메모
@@ -386,7 +391,9 @@ export function Editor({
                       maxLength={120}
                       value={entry.title}
                       onChange={(e) =>
-                        setChecklist(checklist.map((v, i) => (i === index ? { ...v, title: e.target.value } : v)))
+                        setChecklist(
+                          checklist.map((v, i) => (i === index ? { ...v, title: e.target.value } : v)),
+                        )
                       }
                     />
                     <button
@@ -408,7 +415,11 @@ export function Editor({
                 </button>
               </div>
               <label className="checkbox-label">
-                <input name="completed" type="checkbox" defaultChecked={item?.kind === "task" && item.completed} />{" "}
+                <input
+                  name="completed"
+                  type="checkbox"
+                  defaultChecked={item?.kind === "task" && item.completed}
+                />{" "}
                 완료
               </label>
             </>
@@ -424,11 +435,29 @@ export function Editor({
                   autoFocus={kind === "journal"}
                   maxLength={20000}
                   rows={6}
-                  placeholder={kind === "journal" ? "오늘의 일을 기록해 보세요" : "기억하고 싶은 내용을 적어 보세요"}
+                  placeholder={
+                    kind === "journal" ? "오늘의 일을 기록해 보세요" : "기억하고 싶은 내용을 적어 보세요"
+                  }
                   defaultValue={item && "body" in item ? item.body : ""}
                 />
               </label>
             </>
+          )}
+          {item?.kind === "note" && (
+            <section className="comments">
+              <h3>댓글 {item.comments.length}</h3>
+              {item.comments.map((comment, i) => (
+                <article key={i}>
+                  <strong>{comment.author}</strong>{" "}
+                  <time dateTime={comment.createdAt}>{localTime(comment.createdAt).replace("T", " ")}</time>
+                  <p>{comment.body}</p>
+                </article>
+              ))}
+              <label>
+                댓글 작성
+                <textarea name="comment" rows={2} maxLength={2000} placeholder="저장하면 댓글이 추가됩니다" />
+              </label>
+            </section>
           )}
         </fieldset>
         {error && (
@@ -438,13 +467,17 @@ export function Editor({
         )}
         {confirmDelete && (
           <p className="delete-message">
-            {event && event.repeat !== "none"
+            {item?.kind === "note" && item.comments.length
               ? shared
-                ? "두 사람의 반복 일정 전체가 삭제됩니다. 삭제할까요?"
-                : "반복 일정 전체를 삭제할까요?"
-              : shared
-                ? "두 사람 모두에게서 삭제됩니다. 삭제할까요?"
-                : `이 ${itemNames[kind]} 항목을 삭제할까요?`}
+                ? "두 사람의 메모와 댓글을 모두 삭제할까요?"
+                : "메모와 댓글을 모두 삭제할까요?"
+              : event && event.repeat !== "none"
+                ? shared
+                  ? "두 사람의 반복 일정 전체가 삭제됩니다. 삭제할까요?"
+                  : "반복 일정 전체를 삭제할까요?"
+                : shared
+                  ? "두 사람 모두에게서 삭제됩니다. 삭제할까요?"
+                  : `이 ${itemNames[kind]} 항목을 삭제할까요?`}
           </p>
         )}
         <div className="editor-actions">

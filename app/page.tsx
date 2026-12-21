@@ -2,7 +2,7 @@ import { currentMember, partnerState } from "../lib/accounts";
 import { Account } from "./account";
 import { demoMail } from "../lib/mail";
 import { isDate, todayInSeoul } from "../lib/calendar";
-import { readColors, readRecords } from "../lib/storage";
+import { readRecords } from "../lib/storage";
 import { Planner } from "./planner";
 
 export const dynamic = "force-dynamic";
@@ -32,7 +32,6 @@ export default async function Home({
   return (
     <Planner
       key={member.name + scope + view + date}
-      colors={readColors(member)}
       initialList={query.view === "inbox" ? "inbox" : "all"}
       name={member.name}
       active={!!member.active}

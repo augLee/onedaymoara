@@ -3,7 +3,7 @@ import { request as httpRequest } from "node:http";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -86,7 +86,12 @@ test("월 경계 일정, 네 종류의 재시작 보존, 수정과 삭제", { ti
         String(port),
       ],
       {
-        env: { ...process.env, HARU_SETUP_CODE: setup, PLANNER_DB_PATH: dbPath, NEXT_TELEMETRY_DISABLED: "1" },
+        env: {
+          ...process.env,
+          HARU_SETUP_CODE: setup,
+          PLANNER_DB_PATH: dbPath,
+          NEXT_TELEMETRY_DISABLED: "1",
+        },
         stdio: ["ignore", "pipe", "pipe"],
       },
     );
@@ -120,7 +125,9 @@ test("월 경계 일정, 네 종류의 재시작 보존, 수정과 삭제", { ti
           (res) => {
             let data = "";
             res.on("data", (chunk) => (data += chunk));
-            res.on("end", () => (res.statusCode === status ? resolve(JSON.parse(data)) : reject(Error(data))));
+            res.on("end", () =>
+              res.statusCode === status ? resolve(JSON.parse(data)) : reject(Error(data)),
+            );
           },
         );
         req.on("error", reject);
@@ -139,28 +146,22 @@ test("월 경계 일정, 네 종류의 재시작 보존, 수정과 삭제", { ti
   }
 
   try {
-    async function palette(values, status = 200) {
-      const res = await fetch(new URL("/api/colors", base), {
-        method: values ? "PUT" : "GET",
-        headers: { cookie, Origin: new URL(base).origin, "Content-Type": "application/json" },
-        body: values ? JSON.stringify(values) : undefined,
-      });
-      assert.equal(res.status, status);
-      if (res.ok) return res.json();
-    }
     await start();
-    await palette(null, 401);
     assert.equal((await fetch(base)).status, 401);
     await session("owner", "서윤", "wrong", 403);
     const owner = await session("owner", "서윤", setup);
-    const defaults = await palette();
-    assert.deepEqual(defaults, { personal: 0, shared: 1 });
-    await palette({ personal: 10, shared: 1 }, 400);
-    await palette({ personal: -1, shared: "rose" }, 400);
-    const choice = { personal: 9, shared: 4 };
-    await palette({ ...choice, userId: 2 });
+    // 공간 색상 설정 API는 없앴다. 일정별 색상(color 0~9)만 남는다.
+    assert.equal((await fetch(new URL("/api/colors", base), { headers: { cookie } })).status, 404);
     const [old] = (await request("GET", "?view=notes")).notes;
     assert.equal(old.title, "이전 메모");
+    assert.deepEqual(old.comments, []);
+    const ownerDir = path + ".v2/owner";
+    const snapshot = (await readdir(ownerDir)).find((file) => file.startsWith("1.sqlite.before-upgrade-"));
+    assert.ok(snapshot);
+    const before = new DatabaseSync(join(ownerDir, snapshot), { readOnly: true });
+    assert.equal(before.prepare("SELECT body FROM notes").get().body, "비공개");
+    assert.equal(before.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
+    before.close();
     await request("DELETE", "", old, 204);
     for (const file of [path, path + ".v2/owner/backup.sqlite"]) {
       const db = new DatabaseSync(file, { readOnly: true });
@@ -268,7 +269,6 @@ test("월 경계 일정, 네 종류의 재시작 보존, 수정과 삭제", { ti
 
     await stop();
     await start();
-    assert.deepEqual(await palette(), choice);
     const january = await request("GET", "?date=2027-01-01");
     assert.deepEqual(january.events.map((item) => item.title).sort(), ["서울 자정", "월말 일정"]);
     assert.deepEqual(january.tasks, [task]);
@@ -276,7 +276,11 @@ test("월 경계 일정, 네 종류의 재시작 보존, 수정과 삭제", { ti
     assert.deepEqual((await request("GET", "?view=notes")).notes, [note]);
     assert.deepEqual((await request("GET", "?view=inbox")).tasks, [inbox]);
     assert.deepEqual((await request("GET", "?view=tasks")).tasks, [task, inbox]);
-    const detail = { project: "주말 여행", memo: "준비물 #여행", checklist: [{ title: "예약", done: false }] };
+    const detail = {
+      project: "주말 여행",
+      memo: "준비물 #여행",
+      checklist: [{ title: "예약", done: false }],
+    };
     const captured = await request(
       "POST",
       "",
@@ -339,7 +343,9 @@ test("월 경계 일정, 네 종류의 재시작 보존, 수정과 삭제", { ti
       },
       201,
     );
-    const occurrence = (await request("GET", "?date=2027-12-25")).events.find((item) => item.id === anniversary.id);
+    const occurrence = (await request("GET", "?date=2027-12-25")).events.find(
+      (item) => item.id === anniversary.id,
+    );
     assert.equal(occurrence.start, "2027-12-25");
     assert.equal(occurrence.end, "2027-12-26");
     assert.equal(occurrence.memo, "식당 예약");
@@ -358,7 +364,13 @@ test("월 경계 일정, 네 종류의 재시작 보존, 수정과 삭제", { ti
     assert.match(await notesPage.text(), /<strong>자유 메모<\/strong>/);
 
     const dateQuery = "?date=2028-05-02";
-    const draft = { kind: "event", start: "2028-05-02", end: "2028-05-02", title: "색상 테스트", allDay: true };
+    const draft = {
+      kind: "event",
+      start: "2028-05-02",
+      end: "2028-05-02",
+      title: "색상 테스트",
+      allDay: true,
+    };
     const mine = await request("POST", "", { ...draft, shared: false, color: 0 }, 201);
     const ours = await request("POST", "", { ...draft, shared: true, color: 7 }, 201);
     assert.equal(mine.color, 0);
@@ -377,7 +389,6 @@ test("월 경계 일정, 네 종류의 재시작 보존, 수정과 삭제", { ti
     const invite = await session("invite", undefined, undefined, 200);
     cookie = "";
     const partner = await session("join", "민준", invite);
-    assert.deepEqual(await palette(), defaults);
     assert.deepEqual(await eventsFor("private"), []);
     assert.deepEqual(await eventsFor("shared"), [ours]);
     await request("DELETE", "", { ...ours, confirm: true }, 204);
@@ -404,6 +415,29 @@ test("월 경계 일정, 네 종류의 재시작 보존, 수정과 삭제", { ti
       await request("DELETE", "", updated, 400);
       await request("DELETE", "", { ...updated, confirm: true }, 204);
     }
+    const thread = await request(
+      "POST",
+      "",
+      { kind: "note", title: "댓글", body: "", shared: true, comments: [{ author: "위조" }] },
+      201,
+    );
+    assert.deepEqual(thread.comments, []);
+    await request("PUT", "", { ...thread, comment: " " }, 400);
+    const reply = await request("PUT", "", { ...thread, comment: "첫 댓글", author: "위조" });
+    assert.equal(reply.comments[0].author, "민준");
+    cookie = owner;
+    await request("PUT", "", { ...thread, comment: "충돌" }, 409);
+    const nextReply = await request("PUT", "", { ...reply, comments: [], comment: "답변" });
+    assert.deepEqual(
+      nextReply.comments.map((c) => [c.author, c.body]),
+      [
+        ["민준", "첫 댓글"],
+        ["서윤", "답변"],
+      ],
+    );
+    assert.deepEqual((await request("GET", "?view=notes&scope=shared")).notes, [nextReply]);
+    await request("DELETE", "", { ...nextReply, confirm: true }, 204);
+    cookie = partner;
     await session("logout");
     cookie = partner;
     await request("GET", "", undefined, 401);
@@ -420,7 +454,10 @@ test("월 경계 일정, 네 종류의 재시작 보존, 수정과 삭제", { ti
       true,
     );
     assert.deepEqual((await request("GET", "?date=2027-01-01")).tasks, []);
-    assert.equal((await request("GET", "?view=inbox")).tasks.find((item) => item.id === task.id).completed, true);
+    assert.equal(
+      (await request("GET", "?view=inbox")).tasks.find((item) => item.id === task.id).completed,
+      true,
+    );
     assert.equal((await request("GET", "?view=notes")).notes[0].body, "수정 메모");
     assert.equal((await request("GET", "?date=2027-01-01")).journals[0].body, "수정 기록");
 

@@ -1,8 +1,7 @@
 "use client";
 
-import { type CSSProperties } from "react";
-import { palette, type Colors } from "../lib/colors";
-import { ColorPicker } from "./colors";
+import { MonthPicker, SwipeCalendar, weekLayout } from "./month";
+
 import { TaskWorkspace, taskStart } from "./tasks";
 import { Account } from "./account";
 import type { Scope } from "../lib/records";
@@ -15,7 +14,6 @@ import {
   eventPeriod,
   eventsOn,
   repeatLabels,
-  type Event as CalendarEvent,
   type RecordItem,
   type Records,
   type Task,
@@ -42,7 +40,6 @@ function dateLabel(date: string) {
 }
 
 export function Planner({
-  colors,
   initialList,
   date,
   today,
@@ -54,7 +51,6 @@ export function Planner({
   partner,
   mail,
 }: {
-  colors: Colors;
   initialList: TaskList;
   scope: Scope;
   name: string;
@@ -71,15 +67,6 @@ export function Planner({
   const router = useRouter();
   const [target, setTarget] = useState<EditTarget | null>(null);
   const [taskView, setTaskView] = useState<TaskList>(initialList);
-  const [project, setProject] = useState("");
-  const [preview, setPreview] = useState<Colors | null>(null);
-  const current = preview ?? colors;
-  const eventColor = (event: CalendarEvent) =>
-    palette[event.color ?? (event.shared ? current.shared : current.personal)][1];
-  const style = {
-    "--private": palette[current.personal][1],
-    "--shared": palette[current.shared][1],
-  } as CSSProperties;
   const [toggleError, setToggleError] = useState("");
   const [isToggling, startToggle] = useTransition();
   const [completion, showCompletion] = useOptimistic<{ id: string; completed: boolean } | null>(null);
@@ -168,7 +155,9 @@ export function Planner({
                 )}
                 {view === "tasks" && (task.when || task.due) && (
                   <span
-                    className={task.due && task.due < today && !completed ? "item-detail overdue" : "item-detail"}
+                    className={
+                      task.due && task.due < today && !completed ? "item-detail overdue" : "item-detail"
+                    }
                   >
                     {[
                       task.when === "someday" ? "언젠가" : task.when ? `시작 ${task.when}` : "",
@@ -183,16 +172,19 @@ export function Planner({
                   </span>
                 )}
               </button>
-              {view === "tasks" && !completed && taskView !== "today" && (!task.when || task.when > today) && (
-                <button
-                  className="plan-today"
-                  disabled={isToggling}
-                  aria-label={task.title + " 오늘 시작"}
-                  onClick={() => updateTask(task, { when: today })}
-                >
-                  오늘 시작
-                </button>
-              )}
+              {view === "tasks" &&
+                !completed &&
+                taskView !== "today" &&
+                (!task.when || task.when > today) && (
+                  <button
+                    className="plan-today"
+                    disabled={isToggling}
+                    aria-label={task.title + " 오늘 시작"}
+                    onClick={() => updateTask(task, { when: today })}
+                  >
+                    오늘 시작
+                  </button>
+                )}
             </li>
           );
         })}
@@ -209,22 +201,24 @@ export function Planner({
             하루모아
           </Link>
           <nav aria-label="주 메뉴">
-            {navigation
-              .filter((item) => !shared || item.view !== "tasks")
-              .map((item) => (
-                <Link
-                  key={item.view}
-                  href={href(date, item.view)}
-                  aria-current={view === item.view ? "page" : undefined}
-                >
-                  <span aria-hidden="true">{item.icon}</span>
-                  {item.name}
-                </Link>
-              ))}
+            {navigation.map((item) => (
+              <Link
+                key={item.view}
+                href={
+                  shared && item.view === "tasks"
+                    ? baseHref(date, "tasks") + "&scope=all"
+                    : href(date, item.view)
+                }
+                aria-current={view === item.view ? "page" : undefined}
+              >
+                <span aria-hidden="true">{item.icon}</span>
+                {item.name}
+              </Link>
+            ))}
           </nav>
         </div>
       </header>
-      <main className="workspace" style={style}>
+      <main className="workspace">
         <div className="spaces">
           {(["all", "private", "shared"] as const).map(
             (option, i) =>
@@ -233,7 +227,9 @@ export function Planner({
                   key={option}
                   aria-current={scope === option ? "page" : undefined}
                   href={
-                    baseHref(date, view === "tasks" && option === "shared" ? "calendar" : view) + "&scope=" + option
+                    baseHref(date, view === "tasks" && option === "shared" ? "calendar" : view) +
+                    "&scope=" +
+                    option
                   }
                 >
                   {["전체", "내 공간", "우리 공간"][i]}
@@ -247,7 +243,6 @@ export function Planner({
               <button onClick={() => setTarget({ kind: "event", mail })}>{date} 나만 보기 일정 만들기</button>
             </details>
           )}
-          {view === "calendar" && <ColorPicker colors={colors} preview={setPreview} />}
           <Account name={name} partner={partner} />
         </div>
         {view === "calendar" ? (
@@ -256,7 +251,7 @@ export function Planner({
             <div className="calendar-layout">
               <section className="panel calendar-panel" aria-labelledby="calendar-month">
                 <div className="month-bar">
-                  <h2 id="calendar-month">{label.month}</h2>
+                  <MonthPicker date={date} label={label.month} href={href} />
                   <div className="month-controls">
                     {isDate(previous) && (
                       <Link className="icon-button" aria-label="이전 달" href={href(previous)}>
@@ -286,62 +281,74 @@ export function Planner({
                     <span key={day}>{day}</span>
                   ))}
                 </div>
-                <div className="calendar-grid">
-                  {days.map((day) => {
-                    const inMonth = day.startsWith(month);
-                    const dayEvents = inMonth ? eventsOn(records.events, day) : [];
-                    const hasTasks = inMonth && records.tasks.some((task) => task.due === day);
-                    const hasJournal = inMonth && records.journals.some((record) => record.date === day);
-                    const { day: displayDay, weekday } = dateLabel(day);
-                    const dayHoliday = holidayOn(day);
-                    const description = [
-                      dayHoliday,
-                      dayEvents.length ? `일정 ${dayEvents.length}건` : "",
-                      hasTasks ? "할 일" : "",
-                      hasJournal ? "하루 기록" : "",
-                    ].filter(Boolean);
+                <SwipeCalendar
+                  previous={isDate(previous) ? href(previous) : ""}
+                  next={isDate(next) ? href(next) : ""}
+                >
+                  {Array.from({ length: days.length / 7 }, (_, index) => {
+                    const week = days.slice(index * 7, index * 7 + 7);
+                    const { byDay, extra, bars } = weekLayout(week, month, records.events);
                     return (
-                      <Link
-                        className={`day-cell ${inMonth ? "" : "outside"} ${day === date ? "selected" : ""} ${day === today ? "current" : ""} ${dayHoliday ? "holiday" : ""}`}
-                        key={day}
-                        href={href(day)}
-                        prefetch={false}
-                        aria-current={day === date ? "date" : undefined}
-                        aria-label={`${displayDay} ${weekday}${description.length ? ", " + description.join(", ") : ""}`}
+                      <div
+                        key={week[0]}
+                        className={
+                          week.some((day) => holidayOn(day)) ? "calendar-week has-holiday" : "calendar-week"
+                        }
                       >
-                        <span className="day-number">{Number(day.slice(-2))}</span>
-                        {dayHoliday && (
-                          <span className="holiday-name cell-holiday" title={dayHoliday}>
-                            {dayHoliday}
-                          </span>
-                        )}
-                        <span className="cell-dots" aria-hidden="true">
-                          {dayEvents.slice(0, 2).map((event) => (
-                            <i
+                        {week.map((day, col) => {
+                          const inMonth = day.startsWith(month);
+                          const dayEvents = byDay[col];
+                          const hasTasks = inMonth && records.tasks.some((task) => task.due === day);
+                          const hasJournal =
+                            inMonth && records.journals.some((record) => record.date === day);
+                          const { day: displayDay, weekday } = dateLabel(day);
+                          const dayHoliday = holidayOn(day);
+                          const description = [
+                            dayHoliday,
+                            dayEvents.length
+                              ? `일정 ${dayEvents.length}건, ${dayEvents.map((e) => e.title).join(", ")}`
+                              : "",
+                            hasTasks ? "할 일" : "",
+                            hasJournal ? "하루 기록" : "",
+                          ].filter(Boolean);
+                          return (
+                            <Link
+                              className={`day-cell ${inMonth ? "" : "outside"} ${day === date ? "selected" : ""} ${day === today ? "current" : ""} ${dayHoliday ? "holiday" : ""}`}
+                              key={day}
+                              href={href(day)}
+                              prefetch={false}
+                              aria-current={day === date ? "date" : undefined}
+                              aria-label={`${displayDay} ${weekday}${description.length ? ", " + description.join(", ") : ""}`}
+                            >
+                              <span className="day-number">{Number(day.slice(-2))}</span>
+                              {dayHoliday && (
+                                <span className="holiday-name cell-holiday" title={dayHoliday}>
+                                  {dayHoliday}
+                                </span>
+                              )}
+                              <span className="cell-dots" aria-hidden="true">
+                                {hasTasks && <i className="task-dot" />}
+                                {hasJournal && <i className="journal-dot" />}
+                              </span>
+                              {extra[col] > 0 && <span className="extra-count">+{extra[col]}</span>}
+                            </Link>
+                          );
+                        })}
+                        <div className="week-bars" aria-hidden="true">
+                          {bars.map(({ event, first, last, row }) => (
+                            <span
+                              className={event.shared ? "cell-title together" : "cell-title personal"}
                               key={event.id + event.start}
-                              className={event.shared ? "mobile-event shared-dot" : "mobile-event event-dot"}
-                              style={{ backgroundColor: eventColor(event) }}
-                            />
+                              style={{ gridColumn: first + 1 + " / " + (last + 2), gridRow: row + 1 }}
+                            >
+                              {event.title}
+                            </span>
                           ))}
-                          {hasTasks && <i className="task-dot" />}
-                          {hasJournal && <i className="journal-dot" />}
-                        </span>
-                        {dayEvents.slice(0, 2).map((event) => (
-                          <span
-                            key={event.id + event.start}
-                            className={`cell-title ${event.shared ? "together" : "personal"}`}
-                            style={{ color: eventColor(event) }}
-                            title={event.title}
-                          >
-                            {event.shared ? "우리" : "나"}
-                            <span> · {event.title}</span>
-                          </span>
-                        ))}
-                        {dayEvents.length > 2 && <span className="extra-count">+{dayEvents.length - 2}</span>}
-                      </Link>
+                        </div>
+                      </div>
                     );
                   })}
-                </div>
+                </SwipeCalendar>
                 <div className="legend" aria-hidden="true">
                   {!shared && (
                     <span>
@@ -396,10 +403,7 @@ export function Planner({
                         <li className="item-row" key={event.id + ":" + event.start}>
                           <button className="item-text" onClick={() => edit(event)}>
                             <span className="agenda-time">
-                              <i
-                                style={{ backgroundColor: eventColor(event) }}
-                                className={event.shared ? "shared-dot" : "event-dot"}
-                              />
+                              <i className={event.shared ? "shared-dot" : "event-dot"} />
                               {eventPeriod(event)}
                               <small>{event.shared ? "우리" : "나"}</small>
                             </span>
@@ -490,17 +494,18 @@ export function Planner({
                 select={setTaskView}
                 render={taskList}
                 error={toggleError}
-                project={project}
-                chooseProject={setProject}
               />
             ) : records.notes.length ? (
               <ul className="notes-grid">
                 {records.notes.map((note) => (
                   <li className="panel" key={note.id}>
                     <button className="note-card" onClick={() => edit(note)}>
-                      <small className={note.shared ? "together" : "personal"}>{note.shared ? "우리" : "나"}</small>
+                      <small className={note.shared ? "together" : "personal"}>
+                        {note.shared ? "우리" : "나"}
+                      </small>
                       <strong>{note.title}</strong>
                       <span>{note.body}</span>
+                      {!!note.comments?.length && <small>댓글 {note.comments.length}</small>}
                     </button>
                   </li>
                 ))}
@@ -515,7 +520,6 @@ export function Planner({
       </main>
       {target && (
         <Editor
-          colors={current}
           active={active}
           shared={target.item ? !!target.item.shared : shared}
           target={target}
@@ -523,7 +527,7 @@ export function Planner({
           defaultDue={view === "tasks" ? "" : date}
           close={() => setTarget(null)}
           defaultWhen={view === "tasks" ? taskStart(taskView, today) : null}
-          defaultProject={project}
+
           projects={[...new Set(records.tasks.map((t) => t.project).filter(Boolean))]}
           changed={(created) => {
             if (target.kind === "task" && !target.item && taskView === "completed") setTaskView("all");

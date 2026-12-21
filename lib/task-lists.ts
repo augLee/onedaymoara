@@ -24,7 +24,8 @@ export function tasksForList(tasks: Task[], list: TaskList, today: string) {
   if (list === "all") return active;
   if (list === "today")
     return active.filter(
-      ({ when, due }) => (when !== null && when !== "someday" && when <= today) || (due !== null && due <= today),
+      ({ when, due }) =>
+        (when !== null && when !== "someday" && when <= today) || (due !== null && due <= today),
     );
   if (list === "upcoming")
     return active
@@ -36,4 +37,17 @@ export function tasksForList(tasks: Task[], list: TaskList, today: string) {
       .map(({ task }) => task);
   if (list === "someday") return active.filter(({ when }) => when === "someday");
   return active.filter(({ when }) => when === null || (when !== "someday" && when <= today));
+}
+
+export function groupTasks(tasks: Task[], list: TaskList, today: string) {
+  const groups = new Map<string, Task[]>();
+  for (const task of tasks) {
+    const key =
+      (list === "upcoming" ? upcomingDate(task, today) : null) ??
+      (task.when === "someday" ? (task.due ?? "언젠가") : (task.when ?? task.due ?? "날짜 없음"));
+    const group = groups.get(key);
+    if (group) group.push(task);
+    else groups.set(key, [task]);
+  }
+  return [...groups].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
 }
