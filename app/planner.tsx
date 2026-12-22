@@ -216,19 +216,6 @@ export function Planner({
                     </span>
                   )}
                 </button>
-                {view === "tasks" &&
-                  !completed &&
-                  taskView !== "today" &&
-                  (!task.when || task.when > today) && (
-                    <button
-                      className="plan-today"
-                      disabled={isToggling}
-                      aria-label={task.title + " 오늘 시작"}
-                      onClick={() => updateTask(task, { when: today })}
-                    >
-                      오늘 시작
-                    </button>
-                  )}
               </div>
               {open && (
                 <div className="task-preview" id={"details-" + task.id}>
@@ -612,7 +599,7 @@ export function Planner({
           date={target.date ?? date}
           defaultDue={view === "tasks" ? "" : date}
           close={() => setTarget(null)}
-          defaultWhen={view === "tasks" ? taskStart(taskView, today) : null}
+          defaultWhen={view === "tasks" ? taskStart(taskView, today) : today}
 
           projects={[...new Set(records.tasks.map((t) => t.project).filter(Boolean))]}
           changed={(created) => {
