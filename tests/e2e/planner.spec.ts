@@ -326,3 +326,59 @@ test("날짜 한 번 선택과 다른 날 더블클릭으로 일정 추가", asy
   await expect(page).toHaveURL(/2033-03-22&scope=private/);
   await expect(page.getByRole("button", { name: /날짜 더블클릭/ }).first()).toBeVisible();
 });
+
+test("길게 눌러 같은 날짜 안에서 순서를 바꾸고 제목을 펼친다", async ({ page, isMobile }) => {
+  const day = isMobile ? "2035-04-14" : "2035-04-15";
+  await page.goto("/?view=tasks");
+  const group = page
+    .locator(".task-day")
+    .filter({ has: page.getByRole("heading", { name: new RegExp(day) }) });
+  const titles = ["먼저 할 일", "길게 입력한 제목 ".repeat(11).trim()];
+  for (const title of titles) {
+    await page.getByLabel("할 일 빠른 입력").fill(title);
+    await page.getByLabel("빠른 입력 시작일").fill(day);
+    await page.getByLabel("할 일 빠른 입력").press("Enter");
+    await expect(group.getByText(title, { exact: true })).toBeVisible();
+  }
+  const rows = group.locator(".task-label");
+  const long = group.getByText(titles[1], { exact: true });
+  await expect(group.locator(".item-text").first()).not.toContainText(day);
+  await expect(long).toHaveCSS("text-overflow", "ellipsis");
+  const lines = () =>
+    long.evaluate((el) => Math.round(el.clientHeight / parseFloat(getComputedStyle(el).lineHeight)));
+  expect(await lines()).toBe(1);
+  await long.click();
+  expect(await lines()).toBe(2);
+  await long.click();
+  await expect(group.locator(".task-preview")).toHaveCount(0);
+  await group.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  const before = await rows.allTextContents();
+  const first = await rows.first().boundingBox();
+  const last = await rows.last().boundingBox();
+  const x = first!.x + 24,
+    y = first!.y + first!.height / 2,
+    end = last!.y + last!.height / 2;
+  const saved = page.waitForResponse(
+    (r) => r.url().endsWith("/api/records") && r.request().method() === "PUT",
+  );
+  if (isMobile) {
+    const c = await page.context().newCDPSession(page);
+    await c.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    await expect(group.locator(".dragging")).toBeVisible();
+    await c.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: end }] });
+    await expect(group.locator(".task-record").last()).not.toHaveCSS("transform", "none");
+    await c.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  } else {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await expect(group.locator(".dragging")).toBeVisible();
+    await page.mouse.move(x, end, { steps: 6 });
+    await page.mouse.up();
+  }
+  expect((await saved).status()).toBe(200);
+  await expect(rows).toHaveText([...before].reverse());
+  await expect(group.locator(".task-preview")).toHaveCount(0);
+  await page.reload();
+  await expect(rows).toHaveText([...before].reverse());
+  await expectNoHorizontalOverflow(page);
+});

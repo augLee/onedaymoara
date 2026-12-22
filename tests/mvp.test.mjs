@@ -54,6 +54,8 @@ test("월 경계 일정, 네 종류의 재시작 보존, 수정과 삭제", { ti
   legacy.exec(`CREATE TABLE notes(id TEXT PRIMARY KEY,title TEXT,body TEXT);
     INSERT INTO notes VALUES('1256a000-0000-0000-0000-000000000000','이전 메모','비공개');
     CREATE TABLE tasks(id TEXT PRIMARY KEY,title TEXT,due TEXT,completed INTEGER);
+    INSERT INTO tasks VALUES('1256a000-0000-0000-0000-000000000001','기존 1',NULL,0),
+                            ('1256a000-0000-0000-0000-000000000002','기존 2',NULL,0);
     CREATE TABLE journals(date TEXT PRIMARY KEY,body TEXT);
     CREATE TABLE events(id TEXT PRIMARY KEY,title TEXT,start TEXT,end TEXT,allDay INTEGER);`);
   legacy.close();
@@ -161,7 +163,27 @@ test("월 경계 일정, 네 종류의 재시작 보존, 수정과 삭제", { ti
     const before = new DatabaseSync(join(ownerDir, snapshot), { readOnly: true });
     assert.equal(before.prepare("SELECT body FROM notes").get().body, "비공개");
     assert.equal(before.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
+    assert.equal(before.prepare("SELECT count(*) AS n FROM tasks").get().n, 2);
     before.close();
+    const listTasks = async () => (await request("GET", "?view=tasks")).tasks;
+    const [a, b] = await listTasks();
+    assert.deepEqual([a.title, b.title], ["기존 2", "기존 1"]);
+    const reorder = (order, status = 200, shared = false) =>
+      request("PUT", "", { kind: "task", action: "reorder", order, shared }, status);
+    await reorder([a, a], 400);
+    await reorder([b, a], 403, true);
+    await reorder([b, { ...a, version: "stale" }], 409);
+    assert.deepEqual(await listTasks(), [a, b]);
+    await reorder([b, a]);
+    await stop();
+    await start();
+    const sorted = await listTasks();
+    assert.deepEqual(
+      sorted.map((t) => t.id),
+      [b.id, a.id],
+    );
+    await reorder([a, b], 409);
+    for (const task of sorted) await request("DELETE", "", task, 204);
     await request("DELETE", "", old, 204);
     for (const file of [path, path + ".v2/owner/backup.sqlite"]) {
       const db = new DatabaseSync(file, { readOnly: true });

@@ -48,7 +48,9 @@ function database(member: Member, shared: boolean) {
     const upgrade =
       addComments ||
       (eventColumns.length > 0 && !eventColumns.some((c) => c.name === "color")) ||
-      (!shared && taskColumns.length > 0 && !taskColumns.some((c) => c.name === "checklist"));
+      (!shared &&
+        taskColumns.length > 0 &&
+        ["checklist", "sortOrder"].some((name) => !taskColumns.some((c) => c.name === name)));
     if (upgrade) {
       const backup = path + ".before-upgrade-" + randomUUID();
       db.prepare("VACUUM INTO ?").run(backup);
@@ -100,6 +102,8 @@ function database(member: Member, shared: boolean) {
     // 공간 색상 설정(calendar_colors)은 없앴다. 기존 DB의 테이블과 값은 지우지 않고 더 쓰지 않는다.
     if (!shared) {
       const fields = db.prepare("PRAGMA table_info(tasks)").all();
+      if (!fields.some((c) => c.name === "sortOrder"))
+        db.exec("ALTER TABLE tasks ADD COLUMN sortOrder INTEGER");
       if (!fields.some((c) => c.name === "checklist")) {
         db.exec(`ALTER TABLE tasks ADD COLUMN project TEXT NOT NULL DEFAULT '';
           ALTER TABLE tasks ADD COLUMN memo TEXT NOT NULL DEFAULT '';
@@ -128,6 +132,39 @@ function database(member: Member, shared: boolean) {
     db.close();
     throw error;
   }
+}
+
+// 순서를 정하지 않은 항목은 기존 정렬을 유지한다.
+const taskOrder = "sortOrder, completed, due IS NULL, due, rowid DESC";
+
+function reorderTasks(db: DatabaseSync, order: unknown, editor: string) {
+  if (!Array.isArray(order) || order.length < 2) throw new RecordError("변경할 순서를 확인해 주세요.");
+  const versions = new Map<string, string>();
+  for (const entry of order) {
+    if (!entry || typeof entry.version !== "string" || versions.has(entry.id))
+      throw new RecordError("할 일 목록을 확인해 주세요.");
+    versions.set(recordId("task", entry.id), entry.version);
+  }
+  // 필터로 숨겨진 항목은 원래 자리에 두고 이동 구간의 자리만 바꾼다.
+  const rows = db.prepare(`SELECT id,version,sortOrder FROM tasks ORDER BY ${taskOrder}`).all();
+  const slots: number[] = [];
+  // 새 항목은 기존 최솟값보다 앞에 번호를 붙여 다른 날짜의 번호를 다시 쓰지 않는다.
+  const firstRanked = rows.findIndex((row) => row.sortOrder !== null);
+  const firstSlot = firstRanked < 0 ? 0 : Number(rows[firstRanked].sortOrder) - firstRanked;
+  const assign = db.prepare("UPDATE tasks SET sortOrder=? WHERE id=?");
+  for (const [i, row] of rows.entries()) {
+    const id = String(row.id);
+    const slot = row.sortOrder === null ? firstSlot + i : Number(row.sortOrder);
+    if (versions.has(id)) {
+      if (versions.get(id) !== row.version)
+        throw new RecordError("다른 변경이 있습니다. 새로고침 후 다시 확인해 주세요.", 409);
+      slots.push(slot);
+    } else if (row.sortOrder === null) assign.run(slot, id);
+  }
+  if (slots.length !== versions.size) throw new RecordError("할 일을 찾을 수 없습니다.", 404);
+  const update = db.prepare("UPDATE tasks SET sortOrder=?,version=?,editor=? WHERE id=?");
+  let index = 0;
+  for (const id of versions.keys()) update.run(slots[index++], randomUUID(), editor, id);
 }
 
 function taskFromRow(row: Record<string, unknown>) {
@@ -160,7 +197,7 @@ function readSpace(db: DatabaseSync, view: View, selectedDate: string, shared: b
         `
       SELECT 'task' AS kind, version, id, title, project, memo, checklist, due, completed, scheduled AS "when" FROM tasks
       ${view === "inbox" ? "WHERE due IS NULL" : ""}
-      ORDER BY completed, due IS NULL, due, rowid DESC
+      ORDER BY ${taskOrder}
     `,
       )
       .all()
@@ -191,7 +228,7 @@ function readSpace(db: DatabaseSync, view: View, selectedDate: string, shared: b
     .prepare(
       `
     SELECT 'task' AS kind, version, id, title, project, memo, checklist, due, completed, scheduled AS "when" FROM tasks
-    WHERE due >= ? AND due < ? ORDER BY completed, rowid DESC
+    WHERE due >= ? AND due < ? ORDER BY sortOrder, completed, rowid DESC
   `,
     )
     .all(first, next)
@@ -375,7 +412,8 @@ export function mutateRecord(member: Member, method: "POST" | "PUT" | "DELETE", 
   let input = payload as Record<string, unknown>;
   const create = method === "POST";
   const kind = kindOf(input.kind);
-  if (input.action !== undefined) {
+  const reorder = method === "PUT" && kind === "task" && input.action === "reorder";
+  if (input.action !== undefined && !reorder) {
     if (!create || kind !== "event" || (input.action !== "share" && input.action !== "mail"))
       throw new RecordError("지원하지 않는 요청입니다.");
     const { title, allDay, start, end, location } = input;
@@ -395,13 +433,19 @@ export function mutateRecord(member: Member, method: "POST" | "PUT" | "DELETE", 
     throw new RecordError("저장 공간을 확인해 주세요.");
   const shared = input.shared === true;
   if (shared && kind !== "note" && kind !== "event") throw new RecordError("개인 전용 항목입니다.", 403);
-  const id = create && kind !== "journal" ? randomUUID() : recordId(kind, create ? input.date : input.id);
+
   const db = database(member, shared);
   const table = tableFor[kind],
     key = kind === "journal" ? "date" : "id";
   // 현재 버전 검사와 본문, 작성 이력 변경을 하나의 쓰기 잠금 안에서 처리한다.
   db.exec("BEGIN IMMEDIATE");
   try {
+    if (reorder) {
+      reorderTasks(db, input.order, member.name);
+      db.exec("COMMIT");
+      return { ok: true };
+    }
+    const id = create && kind !== "journal" ? randomUUID() : recordId(kind, create ? input.date : input.id);
     const previous = create ? undefined : db.prepare(`SELECT * FROM ${table} WHERE ${key}=?`).get(id);
     if (!create && !previous) throw new RecordError("항목을 찾을 수 없습니다.", 404);
     if (previous && previous.version !== input.version)

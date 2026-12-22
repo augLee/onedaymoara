@@ -3,6 +3,7 @@
 import { palette } from "../lib/colors";
 import { MonthPicker, SwipeCalendar, weekLayout } from "./month";
 
+import { TaskRows } from "./task-order";
 import { TaskWorkspace, taskStart } from "./tasks";
 import { Account } from "./account";
 import type { Scope } from "../lib/records";
@@ -138,16 +139,34 @@ export function Planner({
     });
   }
 
+  function saveOrder(tasks: Task[], show: () => void) {
+    setToggleError("");
+    startToggle(async () => {
+      show();
+      try {
+        await changeRecord("PUT", {
+          kind: "task",
+          action: "reorder",
+          order: tasks.map(({ id, version }) => ({ id, version })),
+        });
+        startToggle(() => router.refresh());
+      } catch (failure) {
+        setToggleError(failure instanceof Error ? failure.message : "순서를 저장하지 못했습니다.");
+      }
+    });
+  }
+
   function taskList(tasks: Task[]) {
     return (
-      <ul className="item-list">
-        {tasks.map((saved) => {
+      <TaskRows tasks={tasks} disabled={isToggling} save={view === "tasks" ? saveOrder : undefined}>
+        {(saved, handle, press) => {
           const task = pendingTask?.id === saved.id ? pendingTask : saved;
           const open = expanded.has(task.id);
           const completed = task.completed;
           return (
-            <li className="task-record" key={task.id}>
+            <>
               <div className="item-row">
+                {handle}
                 <input
                   className="task-check"
                   aria-label={`${task.title} 완료`}
@@ -158,6 +177,7 @@ export function Planner({
                 />
                 <button
                   className={`item-text ${completed ? "completed" : ""}`}
+                  {...press}
                   aria-expanded={open}
                   aria-controls={open ? "details-" + task.id : undefined}
                   onClick={(e) => {
@@ -170,7 +190,9 @@ export function Planner({
                   onDoubleClick={() => edit(task)}
                   disabled={pendingTask?.id === task.id}
                 >
-                  <span>{task.title}</span>
+                  <span className="task-label" title={task.title}>
+                    {task.title}
+                  </span>
                   {(task.project || task.checklist.length > 0) && (
                     <span className="item-detail">
                       {[
@@ -183,22 +205,11 @@ export function Planner({
                         .join(" · ")}
                     </span>
                   )}
-                  {view === "tasks" && (task.when || task.due) && (
-                    <span
-                      className={
-                        task.due && task.due < today && !completed ? "item-detail overdue" : "item-detail"
-                      }
-                    >
-                      {[
-                        task.when === "someday" ? "언젠가" : task.when ? `시작 ${task.when}` : "",
-                        task.due === today
-                          ? "오늘 마감"
-                          : task.due
-                            ? `${task.due < today && !completed ? "기한 지남" : "마감"} ${task.due}`
-                            : "",
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
+                  {view === "tasks" && task.due && (
+                    <span className={task.due < today && !completed ? "item-detail overdue" : "item-detail"}>
+                      {task.due === today
+                        ? "오늘 마감"
+                        : `${task.due < today && !completed ? "기한 지남" : "마감"} ${task.due}`}
                     </span>
                   )}
                 </button>
@@ -244,10 +255,10 @@ export function Planner({
                   </button>
                 </div>
               )}
-            </li>
+            </>
           );
-        })}
-      </ul>
+        }}
+      </TaskRows>
     );
   }
 

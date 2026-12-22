@@ -342,3 +342,14 @@ i.shared-dot{border-radius:2px}
   .months button {min-height:52px}
   .swatches {grid-template-columns:repeat(5,1fr);gap:10px}
 }
+
+.task-record .item-text {flex:1;min-width:0;-webkit-touch-callout:none}
+.task-label {display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;line-height:1.45}
+.task-record .item-text[aria-expanded=true] .task-label {
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere;
+}
+.task-grip {display:grid;place-items:center;flex:none;width:32px;min-height:42px;margin-right:-5px;color:var(--muted);cursor:grab;touch-action:none;-webkit-touch-callout:none}
+.task-grip:hover {color:var(--accent)}
+.task-record.dragging {position:relative;z-index:2;background:white;border-radius:10px;box-shadow:0 4px 22px #13284924;outline:2px solid var(--accent)}
+.task-record.dragging * {cursor:grabbing}
+.task-record:has(.task-grip) .task-preview {margin-left:67px}
