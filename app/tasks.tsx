@@ -1,12 +1,22 @@
 "use client";
 import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { Icon } from "./icons";
 import { TaskTitle } from "./task-title";
 import { groupTasks, tasksForList, taskLists, type TaskList } from "../lib/task-lists";
 import { addDays } from "../lib/calendar";
 import type { Task } from "../lib/records";
 import { changeRecord } from "./editor";
 
+const icons = {
+  all: "all",
+  inbox: "box",
+  today: "today",
+  upcoming: "cal",
+  anytime: "clock",
+  someday: "someday",
+  completed: "task",
+} as const;
 export function taskStart(list: TaskList, today: string) {
   return list === "today"
     ? today
@@ -18,6 +28,8 @@ export function taskStart(list: TaskList, today: string) {
 }
 
 export function TaskWorkspace({
+  query,
+  setQuery,
   tasks,
   today,
   list,
@@ -25,6 +37,8 @@ export function TaskWorkspace({
   render,
   error,
 }: {
+  query: string;
+  setQuery: (query: string) => void;
   tasks: Task[];
   today: string;
   list: TaskList;
@@ -33,7 +47,8 @@ export function TaskWorkspace({
   error: string;
 }) {
   const router = useRouter();
-  const [query, setQuery] = useState("");
+
+  const [datesOpen, setDatesOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
   const [when, setWhen] = useState(taskStart(list, today));
@@ -63,22 +78,16 @@ export function TaskWorkspace({
               setQuery("");
             }}
           >
+            <Icon name={icons[key]} />
             {taskLists[key]}
             <small>{tasksForList(tasks, key, today).length}</small>
           </button>
         ))}
       </div>
       <section className="collection-panel" aria-labelledby="open-tasks">
-        <div className="task-tools">
-          <h2 id="open-tasks">{searching ? "검색 결과 · " + visible.length + "건" : taskLists[list]}</h2>
-          <input
-            type="search"
-            aria-label="할 일 검색"
-            placeholder="완료 포함 검색"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </div>
+        <h2 id="open-tasks" className={searching ? "results" : "sr-only"}>
+          {searching ? "검색 결과 · " + visible.length + "건" : taskLists[list]}
+        </h2>
         {list !== "completed" && (
           <form
             className="quick-task"
@@ -102,6 +111,7 @@ export function TaskWorkspace({
                 setWhen(taskStart(destination, today));
                 setDue("");
                 form.reset();
+                setDatesOpen(false);
                 const field = form.querySelector("textarea");
                 if (field) field.style.height = "auto";
                 setQuery("");
@@ -113,8 +123,23 @@ export function TaskWorkspace({
               }
             }}
           >
-            <TaskTitle readOnly={busy} aria-label="할 일 빠른 입력" placeholder="할 일을 입력하세요" />
-            <fieldset className="quick-dates" disabled={busy}>
+            <Icon name="plus" />
+            <TaskTitle
+              onChange={() => setDatesOpen(true)}
+              readOnly={busy}
+              aria-label="할 일 빠른 입력"
+              placeholder={list === "today" ? "오늘 할 일 추가" : "할 일 추가"}
+            />
+            <button
+              type="button"
+              className="date-toggle"
+              aria-label="시작일과 마감일"
+              aria-expanded={datesOpen}
+              onClick={() => setDatesOpen(!datesOpen)}
+            >
+              <Icon name="cal" />
+            </button>
+            <fieldset hidden={!datesOpen} className="quick-dates" disabled={busy}>
               <legend className="sr-only">시작일 선택</legend>
               {[
                 [today, "오늘"],
@@ -162,7 +187,7 @@ export function TaskWorkspace({
         )}
         {visible.length ? (
           groups.map(([day, items]) => (
-            <section className="task-day" key={day}>
+            <section className={day === today ? "task-day today" : "task-day"} key={day}>
               <h3>
                 {day === today ? "오늘 · " : day === tomorrow ? "내일 · " : ""}
                 {day} <small>{items.length}</small>

@@ -1,5 +1,7 @@
 "use client";
 
+import { Icon, Brand } from "./icons";
+import { Notes } from "./notes";
 import { palette } from "../lib/colors";
 import { MonthPicker, SwipeCalendar, weekLayout } from "./month";
 
@@ -19,17 +21,17 @@ import {
   type RecordItem,
   type Records,
   type Task,
-  type View,
 } from "../lib/records";
 import { type TaskList } from "../lib/task-lists";
 import { changeRecord, Editor, type EditTarget } from "./editor";
 
 const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
-const navigation: { view: View; name: string; icon: string }[] = [
-  { view: "calendar", name: "캘린더", icon: "▦" },
-  { view: "tasks", name: "할 일", icon: "☑" },
-  { view: "notes", name: "메모장", icon: "▱" },
-];
+const navigation = [
+  { view: "calendar", name: "캘린더", icon: "cal" },
+  { view: "tasks", name: "할 일", icon: "task" },
+  { view: "notes", name: "메모장", icon: "note" },
+] as const;
+type View = (typeof navigation)[number]["view"];
 
 function baseHref(date: string, view: View = "calendar") {
   return `/?date=${date}${view === "calendar" ? "" : `&view=${view}`}`;
@@ -62,6 +64,7 @@ export function Planner({
   view: Exclude<View, "inbox">;
   records: Records;
 }) {
+  const [query, setQuery] = useState("");
   const shared = scope === "shared";
   const href = (date: string, view: View = "calendar") =>
     view === "notes" ? baseHref(date, view) : baseHref(date, view) + "&scope=" + scope;
@@ -118,8 +121,8 @@ export function Planner({
   );
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
 
-  function edit(item: RecordItem) {
-    setTarget({ kind: item.kind, item });
+  function edit(item: RecordItem, focusComment = false) {
+    setTarget({ kind: item.kind, item, focusComment });
   }
 
   function updateTask(
@@ -267,8 +270,7 @@ export function Planner({
       <header className="topbar">
         <div className="topbar-inner">
           <Link className="brand" href={href(today)}>
-            <span className="brand-mark" aria-hidden="true" />
-            하루모아
+            <Brand />
           </Link>
           <nav aria-label="주 메뉴">
             {navigation.map((item) => (
@@ -281,65 +283,61 @@ export function Planner({
                 }
                 aria-current={view === item.view ? "page" : undefined}
               >
-                <span aria-hidden="true">{item.icon}</span>
+                <Icon name={item.icon} />
                 {item.name}
               </Link>
             ))}
           </nav>
+          <Account name={name} partner={partner} />
         </div>
       </header>
       <main className="workspace">
-        <div className="spaces">
-          {view !== "notes" &&
-            (["all", "private", "shared"] as const).map(
-              (option, i) =>
-                (active || option === "private") && (
-                  <Link
-                    key={option}
-                    aria-current={scope === option ? "page" : undefined}
-                    href={
-                      baseHref(date, view === "tasks" && option === "shared" ? "calendar" : view) +
-                      "&scope=" +
-                      option
-                    }
-                  >
-                    {["전체", "내 공간", "우리 공간"][i]}
-                  </Link>
-                ),
-            )}
-          <Account name={name} partner={partner} />
-        </div>
         {view === "calendar" ? (
           <>
             <h1 className="sr-only">캘린더</h1>
+            <div className="month-bar">
+              <MonthPicker today={today} date={date} label={label.month} href={href} />
+              <div className="month-controls">
+                {isDate(previous) && (
+                  <Link className="icon-button" aria-label="이전 달" href={href(previous)}>
+                    <Icon name="left" />
+                  </Link>
+                )}
+                <Link className="secondary-button today-button" href={href(today)}>
+                  오늘
+                </Link>
+                {isDate(next) && (
+                  <Link className="icon-button" aria-label="다음 달" href={href(next)}>
+                    <Icon name="right" />
+                  </Link>
+                )}
+              </div>
+              <div className="spaces">
+                {(["all", "private", "shared"] as const).map(
+                  (option, i) =>
+                    (active || option === "private") && (
+                      <Link
+                        key={option}
+                        aria-current={scope === option ? "page" : undefined}
+                        href={baseHref(date) + "&scope=" + option}
+                      >
+                        {["전체", "내 공간", "우리 공간"][i]}
+                      </Link>
+                    ),
+                )}
+              </div>
+              <button
+                className="primary-button create"
+                aria-label="＋ 일정 추가"
+                aria-keyshortcuts="N"
+                onClick={() => setTarget({ kind: "event" })}
+              >
+                <Icon name="plus" />
+                <span>일정 추가</span>
+              </button>
+            </div>
             <div className="calendar-layout">
               <section className="panel calendar-panel" aria-labelledby="calendar-month">
-                <div className="month-bar">
-                  <MonthPicker today={today} date={date} label={label.month} href={href} />
-                  <div className="month-controls">
-                    {isDate(previous) && (
-                      <Link className="icon-button" aria-label="이전 달" href={href(previous)}>
-                        ‹
-                      </Link>
-                    )}
-                    <Link className="secondary-button today-button" href={href(today)}>
-                      오늘
-                    </Link>
-                    {isDate(next) && (
-                      <Link className="icon-button" aria-label="다음 달" href={href(next)}>
-                        ›
-                      </Link>
-                    )}
-                  </div>
-                  <button
-                    className="primary-button"
-                    aria-label="＋ 일정 추가"
-                    aria-keyshortcuts="N"
-                    onClick={() => setTarget({ kind: "event" })}
-                  >
-                    ＋ 일정 추가
-                  </button>
-                </div>
                 <div className="weekdays">
                   {weekdays.map((day) => (
                     <span key={day}>{day}</span>
@@ -423,6 +421,10 @@ export function Planner({
                               className={event.shared ? "cell-title together" : "cell-title personal"}
                               key={event.id + event.start}
                               style={{
+                                boxShadow:
+                                  event.color != null && palette[event.color].fill === "#ffffff"
+                                    ? "inset 0 0 0 1px #bec8d7"
+                                    : undefined,
                                 color: event.color == null ? undefined : palette[event.color].ink,
                                 borderLeftColor: event.color == null ? undefined : palette[event.color].fill,
                                 backgroundColor:
@@ -441,45 +443,32 @@ export function Planner({
                     );
                   })}
                 </SwipeCalendar>
-                <div className="legend" aria-hidden="true">
-                  {!shared && (
+                {!shared && (
+                  <div className="legend" aria-hidden="true">
                     <span>
-                      <i className="event-dot" /> 내 일정
+                      <i className="task-dot" /> 할 일
                     </span>
-                  )}
-                  {scope !== "private" && (
                     <span>
-                      <i className="shared-dot" /> 우리 일정
+                      <i className="journal-dot" /> 하루 기록
                     </span>
-                  )}
-                  {!shared && (
-                    <>
-                      <span>
-                        <i className="task-dot" /> 할 일
-                      </span>
-                      <span>
-                        <i className="journal-dot" /> 하루 기록
-                      </span>
-                    </>
-                  )}
-                </div>
+                  </div>
+                )}
               </section>
               <aside
                 className={shared ? "panel daily-panel shared-only" : "panel daily-panel"}
                 aria-labelledby="selected-date"
               >
                 <div className="daily-heading">
-                  <span className="muted">
-                    {label.weekday}
-                    {date === today ? " (오늘)" : ""}
-                  </span>
-                  <h2 id="selected-date">{label.day}</h2>
+                  <h2 id="selected-date">
+                    {label.day} {label.weekday}
+                  </h2>
+                  {date === today && <small>오늘</small>}
                   {holiday && <p className="holiday-name">{holiday}</p>}
                 </div>
                 <section className="daily-section">
                   <div className="section-heading">
                     <h3>
-                      <i className={shared ? "shared-dot" : "event-dot"} /> 일정
+                      일정 <small>{dailyEvents.length}</small>
                     </h3>
                     <button
                       className="icon-button small"
@@ -494,23 +483,26 @@ export function Planner({
                       {dailyEvents.map((event) => (
                         <li className="item-row" key={event.id + ":" + event.start}>
                           <button className="item-text" onClick={() => edit(event)}>
-                            <span className="agenda-time">
-                              <i
-                                style={{
-                                  backgroundColor:
-                                    event.color == null ? undefined : palette[event.color].fill,
-                                }}
-                                className={event.shared ? "shared-dot" : "event-dot"}
-                              />
-                              {eventPeriod(event)}
-                              <small>{event.shared ? "우리" : "나"}</small>
+                            <span className="agenda-time">{eventPeriod(event)}</span>
+                            <i
+                              style={{
+                                backgroundColor: event.color == null ? undefined : palette[event.color].fill,
+                              }}
+                              className={event.shared ? "shared-dot" : "event-dot"}
+                            />
+                            <span>
+                              <span className="agenda-title">{event.title}</span>
+                              <span className="item-detail">
+                                {[
+                                  event.location,
+                                  event.repeat !== "none" && repeatLabels[event.repeat],
+                                  event.shared ? "우리" : "나",
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · ")}
+                              </span>
+                              {event.memo && <span className="item-detail event-memo">{event.memo}</span>}
                             </span>
-                            <span className="agenda-title">{event.title}</span>
-                            <span className="item-detail">
-                              {event.location}
-                              {event.repeat !== "none" && ` · ${repeatLabels[event.repeat]}`}
-                            </span>
-                            {event.memo && <span className="item-detail event-memo">{event.memo}</span>}
                           </button>
                         </li>
                       ))}
@@ -524,7 +516,7 @@ export function Planner({
                     <section className="daily-section">
                       <div className="section-heading">
                         <h3>
-                          <i className="task-dot" /> 할 일
+                          할 일 <small>{dailyTasks.length}</small>
                         </h3>
                         <button
                           className="icon-button small"
@@ -547,9 +539,7 @@ export function Planner({
                     </section>
                     <section className="daily-section">
                       <div className="section-heading">
-                        <h3>
-                          <i className="journal-dot" /> 하루 기록
-                        </h3>
+                        <h3>하루 기록</h3>
                         {!journal && (
                           <button
                             className="icon-button small"
@@ -577,15 +567,30 @@ export function Planner({
           <>
             <div className="workspace-header">
               <h1>{view === "tasks" ? "할 일" : "메모장"}</h1>
+              <label className="search">
+                <Icon name="find" />
+                <input
+                  type="search"
+                  aria-label={view === "tasks" ? "할 일 검색" : "메모 검색"}
+                  placeholder={view === "tasks" ? "할 일 검색 · 완료 포함" : "메모 검색"}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+              </label>
               <button
-                className="primary-button"
+                className="primary-button create"
+                aria-label={view === "tasks" ? "＋ 할 일 추가" : "＋ 메모 작성"}
+                aria-keyshortcuts="N"
                 onClick={() => setTarget({ kind: view === "tasks" ? "task" : "note" })}
               >
-                {view === "tasks" ? "＋ 할 일 추가" : "＋ 메모 작성"}
+                <Icon name="plus" />
+                <span>{view === "tasks" ? "할 일 추가" : "메모 작성"}</span>
               </button>
             </div>
             {view === "tasks" ? (
               <TaskWorkspace
+                query={query}
+                setQuery={setQuery}
                 tasks={records.tasks}
                 today={today}
                 list={taskView}
@@ -593,22 +598,8 @@ export function Planner({
                 render={taskList}
                 error={toggleError}
               />
-            ) : records.notes.length ? (
-              <ul className="notes-grid">
-                {records.notes.map((note) => (
-                  <li className="panel" key={note.id}>
-                    <button className="note-card" onClick={() => edit(note)}>
-                      <strong>{note.title}</strong>
-                      <span>{note.body}</span>
-                      {!!note.comments?.length && <small>댓글 {note.comments.length}</small>}
-                    </button>
-                  </li>
-                ))}
-              </ul>
             ) : (
-              <section className="panel collection-panel">
-                <p className="empty">작성한 메모가 없습니다.</p>
-              </section>
+              <Notes key={query} notes={records.notes} query={query} edit={edit} />
             )}
           </>
         )}
@@ -625,6 +616,7 @@ export function Planner({
 
           projects={[...new Set(records.tasks.map((t) => t.project).filter(Boolean))]}
           changed={(created) => {
+            if (target.kind === "note" && !target.item) setQuery("");
             if (target.kind === "task" && !target.item && taskView === "completed") setTaskView("all");
             setTarget(null);
             if (created) {

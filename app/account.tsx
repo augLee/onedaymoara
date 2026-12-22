@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 
+import { Brand } from "./icons";
 async function session(action: string, fields: object = {}) {
   const response = await fetch("/api/session", {
     method: "POST",
@@ -72,49 +73,61 @@ export function Account({ name, partner }: { name?: string; partner?: boolean | 
   if (name)
     return (
       <div className="account">
-        {name}
-        {typeof partner === "boolean" && (
-          <button
-            disabled={busy}
-            onClick={() => {
-              if (confirm("배우자의 공동 공간 접근을 변경하면 배우자 기기에서 다시 로그인해야 합니다. 계속할까요?"))
-                void act("membership", { active: !partner });
-            }}
-          >
-            {partner ? "배우자 공유 중지" : "배우자 공유 재개"}
-          </button>
-        )}
-        {partner === null && (
-          <button disabled={busy} onClick={() => act("invite")}>
-            배우자 초대
-          </button>
-        )}
-        <button disabled={busy} onClick={() => act("logout")}>
-          로그아웃
+        <button className="avatar" popoverTarget="profile" aria-label="계정 메뉴">
+          {name[0]}
         </button>
-        {message && (
-          <button role="status" onClick={() => setMessage("")}>
-            {message} ×
-          </button>
-        )}
-        {invite && (
-          <div className="invite-code" role="group" aria-label="배우자 초대 코드">
-            <label>
-              초대 코드 (15분 동안 유효)
-              <input ref={inviteInput} readOnly value={invite} onFocus={(e) => e.currentTarget.select()} />
-            </label>
-            <button className="primary-button" onClick={() => void copyInvite()}>
-              복사
+        <div popover="auto" id="profile">
+          <strong>{name}</strong>
+          {typeof partner === "boolean" && (
+            <button
+              disabled={busy}
+              onClick={() => {
+                if (
+                  confirm(
+                    "배우자의 공동 공간 접근을 변경하면 배우자 기기에서 다시 로그인해야 합니다. 계속할까요?",
+                  )
+                )
+                  void act("membership", { active: !partner });
+              }}
+            >
+              {partner ? "배우자 공유 중지" : "배우자 공유 재개"}
             </button>
-            <button onClick={() => setInvite("")}>닫기</button>
-            <p role="status">{copyStatus}</p>
-          </div>
-        )}
+          )}
+          {partner === null && (
+            <button disabled={busy} onClick={() => act("invite")}>
+              배우자 초대
+            </button>
+          )}
+          <button disabled={busy} onClick={() => act("logout")}>
+            로그아웃
+          </button>
+          {message && (
+            <button role="status" onClick={() => setMessage("")}>
+              {message} ×
+            </button>
+          )}
+          {invite && (
+            <div className="invite-code" role="group" aria-label="배우자 초대 코드">
+              <label>
+                초대 코드 (15분 동안 유효)
+                <input ref={inviteInput} readOnly value={invite} onFocus={(e) => e.currentTarget.select()} />
+              </label>
+              <button className="primary-button" onClick={() => void copyInvite()}>
+                복사
+              </button>
+              <button onClick={() => setInvite("")}>닫기</button>
+              <p role="status">{copyStatus}</p>
+            </div>
+          )}
+        </div>
       </div>
     );
   return (
     <main className="login panel">
-      <h1>하루모아</h1>
+      <h1 className="brand">
+        <Brand />
+      </h1>
+      <p className="muted">일정과 할 일, 메모를 한곳에서 관리하세요.</p>
       <form
         method="post"
         onSubmit={(e) => {
@@ -159,11 +172,15 @@ export function Account({ name, partner }: { name?: string; partner?: boolean | 
           </label>
         )}
         {mode === "owner" && (
-          <label>
+          <label className="checkbox-label">
             <input required type="checkbox" name="claim" /> 기존 DB의 모든 기록을 제 개인 공간으로 가져옵니다.
           </label>
         )}
-        {message && <p role="alert">{message}</p>}
+        {message && (
+          <p className="form-error" role="alert">
+            {message}
+          </p>
+        )}
         <button className="primary-button" disabled={busy}>
           {busy ? "확인 중…" : mode === "login" ? "로그인" : "등록"}
         </button>

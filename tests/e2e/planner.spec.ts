@@ -175,11 +175,13 @@ test("메모를 수정하면 새로고침 후에도 유지된다", async ({ page
   await expect(editor).toBeHidden();
 
   await item.click();
+  await page.getByRole("button", { name: "메모 수정" }).click();
   await edit.getByLabel("본문").fill(body);
   await edit.getByRole("button", { name: "저장" }).click();
   await expect(edit).toBeHidden();
   await page.reload();
   await item.click();
+  await page.getByRole("button", { name: "메모 수정" }).click();
   await expect(edit.getByLabel("본문")).toHaveValue(body);
 });
 
@@ -262,12 +264,16 @@ test("공동 메모 댓글은 다시 열어도 유지된다", async ({ page }) =
   await save.click();
   const card = page.getByRole("button", { name: new RegExp(title) });
   await card.click();
+  await page.getByRole("button", { name: "댓글 작성" }).click();
   await d.getByLabel("댓글 작성").fill("준비 완료");
   await save.click();
-  await expect(card).toContainText("댓글 1");
+  await expect(d).toBeHidden();
+  await expect(page.locator(".reader")).toContainText("댓글 1");
   await page.goto("/?view=notes&scope=private");
+  await page.getByLabel("메모 검색").fill("준비 완료");
+  await expect(card).toContainText("댓글 1");
   await card.click();
-  await expect(d.getByText("준비 완료")).toBeVisible();
+  await expect(page.locator(".reader").getByText("준비 완료")).toBeVisible();
 });
 
 test("좌우로 쓸어 연도 경계를 이동해도 공간은 유지된다", async ({ page }) => {
@@ -288,6 +294,7 @@ test("좌우로 쓸어 연도 경계를 이동해도 공간은 유지된다", as
 test("배우자 초대 코드를 복사하고, 자동 복사가 막히면 선택해 둔다", async ({ page, context, baseURL }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: baseURL });
   await page.goto("/");
+  await page.getByRole("button", { name: "계정 메뉴" }).click();
   await page.getByRole("button", { name: "배우자 초대" }).click();
   const panel = page.getByRole("group", { name: "배우자 초대 코드" });
   const input = panel.getByLabel(/^초대 코드/);
@@ -380,5 +387,34 @@ test("길게 눌러 같은 날짜 안에서 순서를 바꾸고 제목을 펼친
   await expect(group.locator(".task-preview")).toHaveCount(0);
   await page.reload();
   await expect(rows).toHaveText([...before].reverse());
+  await expectNoHorizontalOverflow(page);
+});
+
+test("작은 화면에서 긴 메모를 검색하고 편집한 뒤 목록으로 돌아간다", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/?view=notes");
+  const title = label("여행 일정");
+  const body = "가져갈 물건\n".repeat(55) + label("보조배터리");
+  await page.getByRole("button", { name: "＋ 메모 작성" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("제목").fill(title);
+  await dialog.getByLabel("본문").fill(body);
+  await dialog.getByRole("button", { name: "저장" }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByLabel("메모 검색").fill(label("보조배터리"));
+  const card = page.locator(".note-card").filter({ hasText: title });
+  await card.click();
+  const reader = page.locator(".reader");
+  await expect(reader.getByRole("heading", { name: title })).toBeVisible();
+  await reader.getByRole("button", { name: "댓글 작성" }).click();
+  await expect(dialog.getByLabel("댓글 작성")).toBeFocused();
+  await expect(dialog.getByRole("button", { name: "저장" })).toBeInViewport();
+  await expect(dialog.getByRole("button", { name: "닫기" })).toBeInViewport();
+  await dialog.getByLabel("댓글 작성").fill("충전해 두기");
+  await dialog.getByRole("button", { name: "저장" }).click();
+  await expect(reader.getByText("충전해 두기")).toBeVisible();
+  await expect(reader.getByRole("button", { name: "목록" })).toBeInViewport();
+  await reader.getByRole("button", { name: "목록" }).click();
+  await expect(card).toBeFocused();
   await expectNoHorizontalOverflow(page);
 });
