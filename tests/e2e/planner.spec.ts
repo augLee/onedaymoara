@@ -399,8 +399,12 @@ test("길게 눌러 같은 날짜 안에서 순서를 바꾸고 제목을 펼친
     await title.press("Space");
     await expect(group.locator(".dragging")).toBeVisible();
     await expect(group.getByRole("status")).toHaveText("1번째 위치");
-    await page.keyboard.press("ArrowDown");
-    await expect(group.getByRole("status")).toHaveText("2번째 위치");
+    // dnd-kit은 스페이스로 집은 뒤 다음 작업 차례에 방향키 감지를 시작한다. 브라우저는 입력을 타이머보다 먼저
+    // 처리하므로, 사람보다 빠른 자동 입력은 첫 방향키를 놓칠 수 있다. 항목이 두 개라 다시 눌러도 2번째에 머문다.
+    await expect(async () => {
+      await page.keyboard.press("ArrowDown");
+      await expect(group.getByRole("status")).toHaveText("2번째 위치", { timeout: 500 });
+    }).toPass();
     const reordered = page.waitForResponse(
       (r) => r.url().endsWith("/api/records") && r.request().method() === "PUT",
     );
