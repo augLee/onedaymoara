@@ -347,6 +347,7 @@ test("길게 눌러 같은 날짜 안에서 순서를 바꾸고 제목을 펼친
     await page.getByLabel("할 일 빠른 입력").press("Enter");
     await expect(group.getByText(title, { exact: true })).toBeVisible();
   }
+  await expect(group.locator(".item-row > :first-child")).toHaveClass(["task-check", "task-check"]);
   const rows = group.locator(".task-label");
   const long = group.getByText(titles[1], { exact: true });
   await expect(group.locator(".item-text").first()).not.toContainText(day);
@@ -387,6 +388,26 @@ test("길게 눌러 같은 날짜 안에서 순서를 바꾸고 제목을 펼친
   await expect(group.locator(".task-preview")).toHaveCount(0);
   await page.reload();
   await expect(rows).toHaveText([...before].reverse());
+
+  if (!isMobile) {
+    const title = group.locator(".item-text").first();
+    await title.press("Enter");
+    await expect(title).toHaveAttribute("aria-expanded", "true");
+    await title.press("Enter");
+    await expect(title).toHaveAttribute("aria-expanded", "false");
+    await group.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await title.press("Space");
+    await expect(group.locator(".dragging")).toBeVisible();
+    await page.keyboard.press("ArrowDown");
+    await expect(group.getByRole("status")).toHaveText("2번째 위치");
+    const reordered = page.waitForResponse(
+      (r) => r.url().endsWith("/api/records") && r.request().method() === "PUT",
+    );
+    await page.keyboard.press("Space");
+    expect((await reordered).status()).toBe(200);
+    await expect(rows).toHaveText(before);
+    await expect(group.locator(".task-preview")).toHaveCount(0);
+  }
   await expectNoHorizontalOverflow(page);
 });
 

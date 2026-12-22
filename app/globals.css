@@ -214,11 +214,8 @@ h3 small{color:var(--muted);font-weight:500}
 .task-record .item-text[aria-expanded=true] .task-label {
   display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere;
 }
-.task-grip {display:grid;place-items:center;flex:none;width:32px;min-height:42px;margin-right:-5px;color:var(--muted);cursor:grab;touch-action:none;-webkit-touch-callout:none}
-.task-grip:hover {color:var(--accent)}
 .task-record.dragging {position:relative;z-index:2;background:white;border-radius:10px;box-shadow:0 4px 22px #13284924;outline:2px solid var(--accent)}
 .task-record.dragging * {cursor:grabbing}
-.task-record:has(.task-grip) .task-preview {margin-left:67px}
 
 /* 메모장 */
 .notes{display:grid;grid-template-columns:34% minmax(0,1fr);height:calc(100dvh - 202px);min-height:330px}
@@ -360,7 +357,6 @@ nav a[aria-current]{box-shadow:none}
 .task-sections{gap:10px}
 .task-filters button{padding:9px 11px}
 .task-sections .item-row{gap:7px;padding:3px 0}
-.task-record:has(.task-grip) .task-preview{margin-left:34px}
 .plan-today{padding:5px;font-size:.76rem}
 .notes{display:block;height:calc(100dvh - 190px - env(safe-area-inset-bottom));min-height:260px}
 .notes ul,.reader{padding:0;border:none;height:100%}

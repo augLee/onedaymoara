@@ -162,14 +162,13 @@ export function Planner({
   function taskList(tasks: Task[]) {
     return (
       <TaskRows tasks={tasks} disabled={isToggling} save={view === "tasks" ? saveOrder : undefined}>
-        {(saved, handle, press) => {
+        {(saved, press) => {
           const task = pendingTask?.id === saved.id ? pendingTask : saved;
           const open = expanded.has(task.id);
           const completed = task.completed;
           return (
             <>
               <div className="item-row">
-                {handle}
                 <input
                   className="task-check"
                   aria-label={`${task.title} 완료`}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useOptimistic, type ReactNode, type HTMLAttributes } from "react";
+import { useId, useOptimistic, type ReactNode, type ComponentPropsWithRef } from "react";
 import {
   DndContext,
   MouseSensor,
@@ -20,41 +20,21 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import type { Task } from "../lib/records";
 
-type Row = (task: Task, handle?: ReactNode, press?: HTMLAttributes<HTMLButtonElement>) => ReactNode;
+type Row = (task: Task, press?: ComponentPropsWithRef<"button">) => ReactNode;
 
 function SortableRow({ task, render, disabled }: { task: Task; render: Row; disabled: boolean }) {
   const { setNodeRef, setActivatorNodeRef, attributes, listeners, transform, transition, isDragging } =
     useSortable({ id: task.id, disabled });
-  const handle = (
-    <button
-      type="button"
-      className="task-grip"
-      ref={setActivatorNodeRef}
-      {...attributes}
-      {...listeners}
-      disabled={disabled}
-      aria-label={task.title + " 순서 변경"}
-      title="길게 눌러 순서 변경"
-    >
-      <svg aria-hidden="true" width="16" height="20" viewBox="0 0 16 20" fill="currentColor">
-        {[4, 10, 16].map((y) => (
-          <g key={y}>
-            <circle cx="5" cy={y} r="1.6" />
-            <circle cx="11" cy={y} r="1.6" />
-          </g>
-        ))}
-      </svg>
-    </button>
-  );
   return (
     <li
       ref={setNodeRef}
       className={"task-record" + (isDragging ? " dragging" : "")}
       style={{ transform: CSS.Translate.toString(transform), transition }}
     >
-      {render(task, handle, {
-        onMouseDown: (e) => listeners?.onMouseDown(e),
-        onTouchStart: (e) => listeners?.onTouchStart(e),
+      {render(task, {
+        ref: setActivatorNodeRef,
+        ...attributes,
+        ...listeners,
       })}
     </li>
   );
@@ -84,7 +64,10 @@ export function TaskRows({
   const sensors = useSensors(
     useSensor(MouseSensor, hold),
     useSensor(TouchSensor, hold),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+      keyboardCodes: { start: ["Space"], cancel: ["Escape"], end: ["Space", "Enter", "Tab"] },
+    }),
   );
   if (!save || tasks.length < 2)
     return (
@@ -103,7 +86,7 @@ export function TaskRows({
       accessibility={{
         announcements,
         screenReaderInstructions: {
-          draggable: "스페이스로 선택한 뒤 위아래 방향키로 옮기고 스페이스로 놓으세요. Esc로 취소합니다.",
+          draggable: "Enter로 상세 내용을 열고 닫습니다. 스페이스로 선택한 뒤 위아래 방향키로 옮기고 스페이스로 놓으세요. Esc로 취소합니다.",
         },
       }}
       onDragEnd={({ active, over }) => {
