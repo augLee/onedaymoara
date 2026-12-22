@@ -398,6 +398,7 @@ test("길게 눌러 같은 날짜 안에서 순서를 바꾸고 제목을 펼친
     await group.evaluate((el) => el.scrollIntoView({ block: "center" }));
     await title.press("Space");
     await expect(group.locator(".dragging")).toBeVisible();
+    await expect(group.getByRole("status")).toHaveText("1번째 위치");
     await page.keyboard.press("ArrowDown");
     await expect(group.getByRole("status")).toHaveText("2번째 위치");
     const reordered = page.waitForResponse(
@@ -438,4 +439,30 @@ test("작은 화면에서 긴 메모를 검색하고 편집한 뒤 목록으로 
   await reader.getByRole("button", { name: "목록" }).click();
   await expect(card).toBeFocused();
   await expectNoHorizontalOverflow(page);
+});
+
+test("날짜를 정하지 않은 새 할 일은 오늘 시작이고 오늘 시작 버튼은 없다", async ({ page }) => {
+  const quick = label("날짜 없이 빠른 입력");
+  const fromEditor = label("날짜 없이 창에서 추가");
+  await page.goto("/?view=tasks");
+  await page.getByRole("button", { name: /^전체/ }).first().click();
+  await page.getByLabel("할 일 빠른 입력").fill(quick);
+  await page.getByLabel("할 일 빠른 입력").press("Enter");
+  await expect(page.getByRole("checkbox", { name: quick + " 완료" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /오늘 시작$/ })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "＋ 할 일 추가" }).click();
+  const d = page.getByRole("dialog", { name: "할 일 추가" });
+  await expect(d.getByLabel("시작일", { exact: true })).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+  const today = await d.getByLabel("시작일", { exact: true }).inputValue();
+  await d.getByLabel("제목").fill(fromEditor);
+  await d.getByRole("button", { name: "저장" }).click();
+  await expect(d).toBeHidden();
+
+  await page.getByRole("button", { name: /^오늘/ }).first().click();
+  for (const title of [quick, fromEditor])
+    await expect(page.getByRole("checkbox", { name: title + " 완료" })).toBeVisible();
+  await page.getByRole("checkbox", { name: quick + " 완료" }).click();
+  await expect(page.getByRole("checkbox", { name: quick + " 완료" })).toHaveCount(0);
+  expect(today).toMatch(/^20\d\d-/);
 });

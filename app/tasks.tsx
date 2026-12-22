@@ -17,14 +17,9 @@ const icons = {
   someday: "someday",
   completed: "task",
 } as const;
+/** 새 할 일의 시작일. 예정·언젠가 목록이 아니면 날짜를 정하지 않아도 오늘로 둔다. */
 export function taskStart(list: TaskList, today: string) {
-  return list === "today"
-    ? today
-    : list === "upcoming"
-      ? addDays(today, 1)
-      : list === "someday"
-        ? "someday"
-        : null;
+  return list === "upcoming" ? addDays(today, 1) : list === "someday" ? "someday" : today;
 }
 
 export function TaskWorkspace({
@@ -151,7 +146,7 @@ export function TaskWorkspace({
                   aria-label={"시작일 " + label}
                   type="button"
                   aria-pressed={when === value}
-                  onClick={() => setWhen(when === value ? null : value)}
+                  onClick={() => setWhen(when === value ? today : value)}
                 >
                   {label}
                 </button>
@@ -162,7 +157,7 @@ export function TaskWorkspace({
                   aria-label="빠른 입력 시작일"
                   type="date"
                   value={when === "someday" ? "" : (when ?? "")}
-                  onChange={(e) => setWhen(e.target.value || null)}
+                  onChange={(e) => setWhen(e.target.value || today)}
                 />
               </label>
               <label>
