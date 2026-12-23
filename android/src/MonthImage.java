@@ -5,16 +5,31 @@ import android.text.TextPaint;
 import java.time.LocalDate;
 
 final class MonthImage {
-    private static final int BLUE = 0xff345edb, RED = 0xffba4037, INK = 0xff20283b, MUTED = 0xff62718a;
-    private static final int[] COLORS = {0xff3451b2,0xff0b7568,0xff6e56cf,0xffbe2a7d,0xffce2c31,
-        0xffb5461a,0xff8a5c00,0xff18794e,0xff60646c,0xff1c2024};
+    // 밝은 화면과 다크 모드 색. 일정 색 번호(0~9)는 lib/colors.ts의 palette 순서와 같다.
+    private static final class Theme {
+        final int surface, blue, red, ink, muted, line, outside, todayInk, barAlpha;
+        final int[] colors;
+        Theme(int surface, int blue, int red, int ink, int muted, int line, int outside, int todayInk,
+              int barAlpha, int[] colors) {
+            this.surface = surface; this.blue = blue; this.red = red; this.ink = ink; this.muted = muted;
+            this.line = line; this.outside = outside; this.todayInk = todayInk; this.barAlpha = barAlpha;
+            this.colors = colors;
+        }
+    }
+    private static final Theme LIGHT = new Theme(0xffffffff,0xff345edb,0xffba4037,0xff20283b,0xff62718a,
+        0xffe5eaf1,0xffadb8c9,0xffffffff,36,new int[]{0xff3451b2,0xff0b7568,0xff6e56cf,0xffbe2a7d,0xffce2c31,
+        0xffb5461a,0xff8a5c00,0xff18794e,0xff60646c,0xff1c2024});
+    private static final Theme DARK = new Theme(0xff171b23,0xff8ea8ff,0xffff8a80,0xffe6e9f0,0xff9aa5b8,
+        0xff2a3140,0xff5d6676,0xff171b23,64,new int[]{0xff9eb1ff,0xff0bd8b6,0xffbaa7ff,0xffff8dcc,0xffff9592,
+        0xffffa057,0xfff5e147,0xff3dd68c,0xffedeef0,0xffb0b4ba});
 
-    static Bitmap draw(Agenda month, int width, int height, float density, int lanes) {
+    static Bitmap draw(Agenda month, int width, int height, float density, int lanes, boolean night) {
+        Theme t = night ? DARK : LIGHT;
         // RemoteViews의 비트맵 크기를 제한하면서 위젯의 가로세로 비율을 유지한다.
         float scale = Math.min(density, 900f / Math.max(width, height));
         Bitmap image = Bitmap.createBitmap(Math.round(width * scale), Math.round(height * scale), Bitmap.Config.RGB_565);
         Canvas c = new Canvas(image);
-        c.drawColor(Color.WHITE);
+        c.drawColor(t.surface);
         c.scale(scale, scale);
         TextPaint p = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         p.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
@@ -24,28 +39,28 @@ final class MonthImage {
         float band = Math.min(21f, (row - 2*radius - 2) / lanes);
         for (int i = 0; i < 7; i++) {
             p.setTextSize(13);
-            p.setColor(i == 0 ? RED : i == 6 ? BLUE : MUTED);
+            p.setColor(i == 0 ? t.red : i == 6 ? t.blue : t.muted);
             c.drawText("일월화수목금토".substring(i,i+1), cell*(i+.5f), 15, p);
         }
         for (int i = 0; i < 7*month.weeks; i++) {
             LocalDate date = month.first.plusDays(i - month.offset);
             float x = cell*(i%7+.5f), y = 20 + row*(i/7);
             if (i%7 == 0) {
-                p.setColor(0xffe5eaf1);
+                p.setColor(t.line);
                 c.drawLine(0,y,width,y,p);
             }
-            int color = i%7 == 0 ? RED : i%7 == 6 ? BLUE : INK;
-            if (date.getMonth() != month.first.getMonth()) color = 0xffadb8c9;
+            int color = i%7 == 0 ? t.red : i%7 == 6 ? t.blue : t.ink;
+            if (date.getMonth() != month.first.getMonth()) color = t.outside;
             if (date.equals(month.today)) {
-                p.setColor(BLUE);
+                p.setColor(t.blue);
                 c.drawCircle(x,y+radius+1,radius,p);
-                color = Color.WHITE;
+                color = t.todayInk;
             }
             p.setColor(color);
             p.setTextSize(radius*1.26f);
             c.drawText(String.valueOf(date.getDayOfMonth()),x,y+radius*1.44f+1,p);
             if (month.extra[i] > 0) {
-                p.setColor(MUTED);
+                p.setColor(t.muted);
                 p.setTextSize(8);
                 p.setTextAlign(Paint.Align.RIGHT);
                 c.drawText("+" + month.extra[i], (i%7 + 1)*cell - 2, y + Math.min(10f, radius + 1), p);
@@ -58,10 +73,10 @@ final class MonthImage {
             float x = (bar.first%7)*cell + 1;
             float y = 20 + row*(bar.first/7) + 2*radius + 2 + bar.lane*band;
             float right = (bar.last%7+1)*cell - 1;
-            p.setColor(COLORS[bar.color]);
-            p.setAlpha(36);
+            p.setColor(t.colors[bar.color]);
+            p.setAlpha(t.barAlpha);
             c.drawRoundRect(x,y,right,y+band-1,3,3,p);
-            p.setColor(COLORS[bar.color]);
+            p.setColor(t.colors[bar.color]);
             String text = bar.title.replace('\n',' ');
             float available = right-x-4;
             float size = Math.min(13, band*.76f);

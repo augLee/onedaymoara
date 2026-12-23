@@ -324,7 +324,12 @@ test("날짜 한 번 선택과 다른 날 더블클릭으로 일정 추가", asy
   await page.goto("/?date=2033-03-01&scope=private");
   await expect(page.getByText(/메일 · 예시/)).toHaveCount(0);
   await page.locator('.day-cell[href*="2033-03-08"]').click();
+  // 같은 달 날짜는 두 번째 탭 대기나 서버 왕복 없이 바로 선택된다.
+  await expect(page.locator("#selected-date")).toContainText("3월 8일", { timeout: 300 });
+  await expect(page.locator('.day-cell[href*="2033-03-08"]')).toHaveClass(/selected/);
   await expect(page).toHaveURL(/2033-03-08/);
+  await page.goBack();
+  await expect(page.locator("#selected-date")).toContainText("3월 1일");
   await page.locator('.day-cell[href*="2033-03-22"]').dblclick();
   const editor = page.getByRole("dialog", { name: "일정 추가" });
   await expect(editor.getByLabel("시작 (서울)")).toHaveValue("2033-03-22T09:00");
@@ -500,4 +505,16 @@ test("하루모아 앱에서 로그인한 뒤 위젯이 요청한 화면을 유�
   } finally {
     await context.close();
   }
+});
+
+test("시스템 다크 모드를 따라 어두운 화면으로 표시한다", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/?date=2033-03-01&scope=private");
+  const background = (selector: string) =>
+    page.locator(selector).first().evaluate((el) => getComputedStyle(el).backgroundColor);
+  await expect.poll(() => background("body")).toBe("rgb(15, 18, 24)");
+  await expect.poll(() => background(".day-cell.selected")).toBe("rgb(31, 40, 64)");
+  await page.screenshot({ path: test.info().outputPath("dark.png"), fullPage: true });
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect.poll(() => background("body")).toBe("rgb(255, 255, 255)");
 });

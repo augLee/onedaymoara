@@ -1,0 +1,7 @@
+<resources>
+    <color name="surface">#171B23</color>
+    <color name="ink">#E6E9F0</color>
+    <color name="muted">#9AA5B8</color>
+    <color name="accent">#8EA8FF</color>
+    <color name="nav_button">#242B3A</color>
+</resources>

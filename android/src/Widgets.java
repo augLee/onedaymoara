@@ -110,6 +110,12 @@ public abstract class Widgets extends AppWidgetProvider {
         catch (Session.Unavailable error) { return false; }
     }
 
+    // 시스템 다크 모드. 달력은 비트맵으로 그리므로 레이아웃 색 리소스와 별도로 판단한다.
+    static boolean night(Context c) {
+        return (c.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+            == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+    }
+
     static void signedOut(Context c) {
         months(c).edit().clear().apply();
         loaded(c).edit().clear().apply();
@@ -170,8 +176,8 @@ public abstract class Widgets extends AppWidgetProvider {
                 int weeks = (first.getDayOfWeek().getValue() % 7 + first.lengthOfMonth() + 6) / 7;
                 int lanes = height >= (weeks >= 6 ? 540 : 510) ? 3 : height >= (weeks >= 6 ? 360 : 315) ? 2 : 1;
                 Agenda month = new Agenda(date,now.toLocalDate(),items,lanes);
-                v.setImageViewBitmap(R.id.grid,MonthImage.draw(month,width-22,height-50,
-                    c.getResources().getDisplayMetrics().density,lanes));
+                v.setImageViewBitmap(R.id.grid,MonthImage.draw(month,width-22,height-56,
+                    c.getResources().getDisplayMetrics().density,lanes,night(c)));
                 v.setContentDescription(R.id.grid,"일정 "+items.length()+"건");
                 v.setViewVisibility(R.id.grid,View.VISIBLE);
             } else {
@@ -185,7 +191,7 @@ public abstract class Widgets extends AppWidgetProvider {
                     v.setViewVisibility(R.id.rows,View.VISIBLE);
                     android.util.DisplayMetrics metrics = c.getResources().getDisplayMetrics();
                     float line = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,26,metrics) / metrics.density;
-                    int capacity = Math.max(1,Math.min(12,(int)((height-50)/line)));
+                    int capacity = Math.max(1,Math.min(12,(int)((height-56)/line)));
                     boolean overflow = tasks.size() > capacity && capacity > 1;
                     int shown = overflow ? capacity - 1 : Math.min(tasks.size(),capacity);
                     for (int i=0; i<shown; i++) {
@@ -196,7 +202,7 @@ public abstract class Widgets extends AppWidgetProvider {
                     if (overflow) {
                         RemoteViews more = new RemoteViews(c.getPackageName(),R.layout.task);
                         more.setTextViewText(R.id.task,"외 "+(tasks.size()-shown)+"건");
-                        more.setTextColor(R.id.task,0xff62718a);
+                        more.setTextColor(R.id.task,c.getColor(R.color.muted));
                         more.setTextViewCompoundDrawablesRelative(R.id.task,0,0,0,0);
                         v.addView(R.id.rows,more);
                     }

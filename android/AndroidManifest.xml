@@ -1,11 +1,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="kr.haru.moawidgets"
-    android:versionCode="3" android:versionName="2.1">
+    android:versionCode="4" android:versionName="2.2">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- Android 14+ 대상 앱은 네트워크 조건이 있는 JobScheduler 작업에 이 권한이 없으면 SecurityException으로 종료된다. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <application android:label="하루모아" android:icon="@drawable/brand"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        android:theme="@style/App"
         android:allowBackup="false" android:usesCleartextTraffic="false">
         <activity android:name=".Setup" android:launchMode="singleTask" android:exported="true" android:windowSoftInputMode="adjustResize">
             <intent-filter>

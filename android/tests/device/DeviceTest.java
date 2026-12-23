@@ -53,6 +53,19 @@ public class DeviceTest {
         setup.onBackPressed();
     }
 
+    @Test public void darkMonthImage() throws Exception {
+        Agenda month = new Agenda(day,day,new JSONArray(),1);
+        int light = MonthImage.draw(month,300,300,2f,1,false).getPixel(3,100);
+        int dark = MonthImage.draw(month,300,300,2f,1,true).getPixel(3,100);
+        assertTrue(Color.red(light) > 240 && Color.blue(light) > 240);
+        assertTrue(Color.red(dark) < 40 && Color.green(dark) < 40 && Color.blue(dark) < 50);
+    }
+
+    @Test @Config(qualifiers="+night") public void nightResources() {
+        assertTrue(Widgets.night(app));
+        assertEquals(0xff171b23,app.getColor(R.color.surface));
+    }
+
     @Test public void navigation() {
         Widgets.move(app,1,1,day);
         assertEquals(LocalDate.parse("2027-01-01"),Widgets.selected(app,1,day));
@@ -93,6 +106,9 @@ public class DeviceTest {
                 view.findViewById(R.id.grid).performClick();
                 view.findViewById(R.id.root).performClick();
                 assertNull(shadowOf(app).getNextStartedActivity());
+                // 월 이동 버튼은 손가락으로 누르기 쉬운 48dp(xhdpi에서 96px) 너비다.
+                assertEquals(96,view.findViewById(R.id.prev).getWidth());
+                assertEquals(96,view.findViewById(R.id.next).getWidth());
                 assertTrue(view.findViewById(R.id.next).performClick());
                 assertTrue(shadowOf(app).getBroadcastIntents().stream().anyMatch(i -> "haru.next".equals(i.getAction())));
             } else {

@@ -38,7 +38,7 @@ export function Brand() {
         <path
           d="M6 18a10 10 0 0 1 20 0M5 19h22M10 24h12"
           fill="none"
-          stroke="white"
+          stroke="var(--on-accent)"
           strokeWidth="2.2"
           strokeLinecap="round"
         />

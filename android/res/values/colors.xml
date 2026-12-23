@@ -1,0 +1,8 @@
+<resources>
+    <!-- 위젯·앱 공통 색. 다크 모드 값은 values-night/colors.xml에 있다. -->
+    <color name="surface">#FFFFFF</color>
+    <color name="ink">#20283B</color>
+    <color name="muted">#62718A</color>
+    <color name="accent">#345EDB</color>
+    <color name="nav_button">#EEF2FC</color>
+</resources>

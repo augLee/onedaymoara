@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 :root {
-  color-scheme: light;
+  color-scheme: light dark;
   --bg: #ffffff;
   --surface: #ffffff;
   --surface-soft: #f5f7fb;
@@ -17,10 +17,60 @@
   --holiday: #b84135;
   --private: var(--accent);
   --shared: #11776a;
+  /* 다크 모드에서 값이 바뀌는 보조 색. 아래 prefers-color-scheme: dark 블록과 짝을 맞춘다. */
+  --raised: #ffffff;
+  --on-accent: #ffffff;
+  --accent-soft: #e5edff;
+  --selected-bg: #f1f5ff;
+  --selected-ring: #8caafa;
+  --hover: #f5f8ff;
+  --outside: #858e9c;
+  --personal-bg: #e6eeff;
+  --together-bg: #d9f4ed;
+  --danger-soft: #f9e9e5;
+  --danger-soft-hover: #f5dcd5;
+  --check-line: #a9b8d2;
+  --line-strong: #d5deed;
+  --ink-soft: #475670;
   --step: .5rem;
   --radius: .55rem;
   --form-width: 26rem;
   --font-ui: "Pretendard Variable", system-ui, sans-serif;
+}
+
+/* 시스템(휴대폰·PC)의 다크 모드 설정을 따른다. 안드로이드 앱은 values-night 테마로 같은 설정을 WebView에 전달한다. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #0f1218;
+    --surface: #171b23;
+    --surface-soft: #1d222c;
+    --ink: #e6e9f0;
+    --muted: #9aa5b8;
+    --line: #2a3140;
+    --input-line: #4a5468;
+    --accent: #8ea8ff;
+    --accent-dark: #b7c7ff;
+    --tint: #222a3b;
+    --task: #3dd6b0;
+    --journal: #f0b04a;
+    --holiday: #ff8a80;
+    --shared: #34d1b6;
+    --raised: #1d222c;
+    --on-accent: #0f1218;
+    --accent-soft: #26304a;
+    --selected-bg: #1f2840;
+    --selected-ring: #5f7bd9;
+    --hover: #1c2230;
+    --outside: #5d6676;
+    --personal-bg: #232d48;
+    --together-bg: #173a35;
+    --danger-soft: #3a2220;
+    --danger-soft-hover: #4a2a27;
+    --check-line: #56627a;
+    --line-strong: #343c4d;
+    --ink-soft: #b4bdcc;
+  }
 }
 
 body {
@@ -45,14 +95,14 @@ h3 { display: flex; align-items: center; gap: 8px; font-size: .94rem; font-weigh
   border: 1px solid transparent; border-radius: var(--radius); padding: 0 14px; white-space: nowrap;
   font-size: .88rem; font-weight: 700;
 }
-.primary-button { background: var(--accent); color: #fff; padding-inline: 17px; box-shadow: 0 3px 8px #29489426; }
+.primary-button { background: var(--accent); color: var(--on-accent); padding-inline: 17px; box-shadow: 0 3px 8px #29489426; }
 .primary-button:hover { background: var(--accent-dark); }
 .secondary-button, .icon-button { background: var(--surface); border-color: var(--line); color: var(--ink); }
 .secondary-button:hover, .icon-button:hover { background: var(--tint); color: var(--accent-dark); }
 .icon-button { width: 42px; padding: 0; font-size: 1.35rem; line-height: 1; }
 .icon-button.small { width: 36px; min-height: 36px; }
-.danger-button { color: var(--holiday); background: #f9e9e5; }
-.danger-button:hover { background: #f5dcd5; }
+.danger-button { color: var(--holiday); background: var(--danger-soft); }
+.danger-button:hover { background: var(--danger-soft-hover); }
 
 /* 탐색과 계정 */
 .topbar {border-bottom:1px solid var(--line)}
@@ -66,7 +116,7 @@ nav a{height:100%;padding-inline:14px;gap:8px;font-weight:650;color:var(--muted)
 nav a:hover,nav a[aria-current]{color:var(--accent)}
 nav a[aria-current]{box-shadow:inset 0 -3px var(--accent)}
 .account{justify-self:end}
-.avatar{width:38px;height:38px;border-radius:50%;background:#e5edff;color:var(--accent-dark);font-weight:750}
+.avatar{width:38px;height:38px;border-radius:50%;background:var(--accent-soft);color:var(--accent-dark);font-weight:750}
 #profile{inset:62px max(4vw,calc(50vw - 730px + 4vw)) auto auto;width:min(300px,94vw);padding:14px;border-radius:16px;font-size:.9rem;color:var(--ink)}
 #profile,.login{border:1px solid var(--line);box-shadow:0 12px 50px #2736571c}
 #profile strong,#profile>button{display:block;padding:10px;text-align:left;width:100%;overflow-wrap:anywhere}
@@ -92,7 +142,7 @@ nav a[aria-current]{box-shadow:inset 0 -3px var(--accent)}
 .spaces,.search{margin-left:auto}
 .spaces{padding:4px;border-radius:12px;background:var(--surface-soft)}
 .spaces a{flex:1;text-align:center;padding:8px 18px;white-space:nowrap;color:var(--muted);font-size:.89rem;font-weight:650;border-radius:9px}
-.spaces a[aria-current],.spaces a:hover{background:white;color:var(--accent);box-shadow:0 1px 5px #1d29471a}
+.spaces a[aria-current],.spaces a:hover{background:var(--raised);color:var(--accent);box-shadow:0 1px 5px #1d29471a}
 .create{gap:6px}
 .search{gap:9px;padding:0 12px;border:1px solid var(--line);height:44px;border-radius:11px;width:clamp(240px,22vw,360px);color:var(--muted)}
 .search input{min-width:0;flex:1;color:var(--ink);outline:none}
@@ -109,17 +159,17 @@ nav a[aria-current]{box-shadow:inset 0 -3px var(--accent)}
 .calendar-week{position:relative;--bar-top:36px;--bar-height:23px;border-bottom:1px solid var(--line)}
 .calendar-week.has-holiday{--bar-top:54px}
 .day-cell{position:relative;display:flex;flex-direction:column;align-items:center;min-width:0;padding:5px 2px;min-height:max(12vh,calc(var(--bar-top) + 2 * var(--bar-height) + 18px));font-size:.92rem}
-.day-cell.selected{background:#f1f5ff;box-shadow:inset 0 0 0 1.5px #8caafa;border-radius:10px}
+.day-cell.selected{background:var(--selected-bg);box-shadow:inset 0 0 0 1.5px var(--selected-ring);border-radius:10px}
 .cell-dots{position:absolute;bottom:7px;display:flex;gap:4px;left:50%;transform:translateX(-50%)}
 .extra-count{position:absolute;bottom:1px;right:5px;font-size:.72rem;color:var(--muted)}
 .cell-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:650;font-size:.8rem;padding-inline:6px;border-radius:5px;border-left:3px solid currentColor}
-.personal{background:#e6eeff;color:var(--accent-dark)}
-.together{background:#d9f4ed;color:var(--shared)}
-.day-cell.outside { color: #858e9c; }
-.day-cell:hover { background: #f5f8ff; }
+.personal{background:var(--personal-bg);color:var(--accent-dark)}
+.together{background:var(--together-bg);color:var(--shared)}
+.day-cell.outside { color: var(--outside); }
+.day-cell:hover { background: var(--hover); }
 .day-cell:focus-visible { outline-offset: -3px; }
 .day-number { align-self:center;display: grid; place-items: center; width: 27px; height: 27px; border-radius: 50%; font-weight: 550; font-variant-numeric: tabular-nums; }
-.day-cell.current .day-number { background: var(--accent); color: #fff; }
+.day-cell.current .day-number { background: var(--accent); color: var(--on-accent); }
 .day-cell.holiday:not(.current) .day-number, .holiday-name { color: var(--holiday); }
 .cell-holiday { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .75rem; }
 i.shared-dot, i.event-dot, i.task-dot, i.journal-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; flex: none; }
@@ -152,9 +202,9 @@ i.shared-dot{border-radius:2px}
 .event-memo { white-space: pre-wrap; overflow-wrap: anywhere; }
 .completed { color: var(--muted); }
 .completed > span:first-child { text-decoration: line-through; }
-.journal-entry { min-height: 42px; padding: 10px 12px; border-radius: var(--radius); background:white;border:1px solid var(--line); white-space: pre-wrap; font-size: .86rem; }
+.journal-entry { min-height: 42px; padding: 10px 12px; border-radius: var(--radius); background:var(--raised);border:1px solid var(--line); white-space: pre-wrap; font-size: .86rem; }
 
-.daily-heading small {background:#e1eaff;color:var(--accent);font-weight:700;border-radius:6px;font-size:.78rem;padding:3px 7px}
+.daily-heading small {background:var(--accent-soft);color:var(--accent);font-weight:700;border-radius:6px;font-size:.78rem;padding:3px 7px}
 h3 small{color:var(--muted);font-weight:500}
 .daily-section .item-list > .item-row .item-text{display:grid;grid-template-columns:5.5rem 3px minmax(0,1fr);gap:10px;align-items:baseline;padding-block:11px}
 .item-text .agenda-time{font-weight:500;color:var(--muted);font-size:.82rem;font-variant-numeric:tabular-nums}
@@ -173,12 +223,12 @@ h3 small{color:var(--muted);font-weight:500}
 .task-sections .item-text{font-size:1rem;font-weight:570}
 .task-record .item-detail{display:inline;font-size:.8rem}
 .task-record .item-detail+.item-detail::before{content:" · ";white-space:pre}
-.task-check{width:19px;height:19px;flex:none;cursor:pointer;appearance:none;border:1.5px solid #a9b8d2;border-radius:6px;background:white;display:grid;place-items:center}
+.task-check{width:19px;height:19px;flex:none;cursor:pointer;appearance:none;border:1.5px solid var(--check-line);border-radius:6px;background:var(--raised);display:grid;place-items:center}
 .task-check:checked{background:var(--accent);border-color:var(--accent)}
-.task-check:checked::after{content:"";width:6px;height:11px;border:solid white;border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg)}
+.task-check:checked::after{content:"";width:6px;height:11px;border:solid var(--on-accent);border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg)}
 @media(forced-colors:active){.task-check{appearance:auto}}
 
-.quick-task{flex-wrap:wrap;border:1px solid #d5deed;padding:4px 12px;border-radius:14px}
+.quick-task{flex-wrap:wrap;border:1px solid var(--line-strong);padding:4px 12px;border-radius:14px}
 .quick-task>svg{color:var(--accent)}
 .quick-task textarea{flex:1;min-width:0;resize:none;outline:none;padding-block:6px;overflow-wrap:anywhere}
 .quick-task .primary-button{background:none;box-shadow:none;color:var(--accent);padding:0 4px}
@@ -212,7 +262,7 @@ h3 small{color:var(--muted);font-weight:500}
 .task-record .item-text[aria-expanded=true] .task-label {
   display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere;
 }
-.task-record.dragging {position:relative;z-index:2;background:white;border-radius:10px;box-shadow:0 4px 22px #13284924;outline:2px solid var(--accent)}
+.task-record.dragging {position:relative;z-index:2;background:var(--raised);border-radius:10px;box-shadow:0 4px 22px #13284924;outline:2px solid var(--accent)}
 .task-record.dragging * {cursor:grabbing}
 
 /* 메모장 */
@@ -222,9 +272,9 @@ h3 small{color:var(--muted);font-weight:500}
 .note-card:focus-visible{outline-offset:-3px}
 .note-card{padding:18px;border-radius:12px}
 .note-card:hover{background:var(--surface-soft)}
-.note-card[aria-current]{background:#edf3ff}
+.note-card[aria-current]{background:var(--selected-bg)}
 .note-card strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.note-card span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:#475670;margin-top:6px;font-size:.92rem;white-space:pre-line}
+.note-card span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--ink-soft);margin-top:6px;font-size:.92rem;white-space:pre-line}
 .note-card small{display:flex;align-items:center;gap:5px;margin-top:10px;font-size:.78rem;color:var(--muted)}
 .note-card svg{margin-left:8px;flex:none}
 .reader{padding:0 5%;overflow-wrap:anywhere}
@@ -270,7 +320,7 @@ h3 small{color:var(--muted);font-weight:500}
 }
 .destination {display:grid;grid-template-columns:1fr 1fr;padding:4px;gap:4px;background:var(--surface-soft);border-radius:10px}
 .destination button {display:flex;align-items:center;justify-content:center;gap:8px;min-height:40px;font-size:.92rem;border:1px solid transparent;border-radius:7px}
-.destination button[aria-pressed=true]{background:white;border-color:var(--accent);color:var(--accent-dark);font-weight:650}
+.destination button[aria-pressed=true]{background:var(--raised);border-color:var(--accent);color:var(--accent-dark);font-weight:650}
 .destination i {width:9px;height:9px;border-radius:50%}
 .destination button+button i {border-radius:2px}
 .access-hint {margin-top:6px}
@@ -279,7 +329,7 @@ h3 small{color:var(--muted);font-weight:500}
 .month-trigger:hover,.month-bar:has(.month-picker[open]) .month-trigger {background:var(--tint);color:var(--accent-dark)}
 .month-picker {
   position:fixed;inset:auto;margin:0;padding:0;left:min(var(--anchor-x),100vw - 364px);top:clamp(12px,var(--anchor-y),100dvh - 328px);
-  width:350px;max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);background:white;color:var(--ink);
+  width:350px;max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);background:var(--raised);color:var(--ink);
   border:1px solid var(--line);border-radius:20px;box-shadow:0 12px 42px #18243526;
 }
 .month-picker::backdrop {background:#16254712}
@@ -294,7 +344,7 @@ h3 small{color:var(--muted);font-weight:500}
 .months button {position:relative;font-size:.98rem;min-height:48px}
 .month-picker button:hover:not(:disabled),.picker-year input:hover {background:var(--tint);color:var(--accent-dark)}
 .months button[aria-current]::after {content:"";position:absolute;bottom:4px;left:calc(50% - 2px);width:5px;height:5px;border-radius:50%;background:currentColor}
-.months button[aria-pressed=true],.months button[aria-pressed=true]:hover:not(:disabled) {background:var(--accent);color:white}
+.months button[aria-pressed=true],.months button[aria-pressed=true]:hover:not(:disabled) {background:var(--accent);color:var(--on-accent)}
 .month-picker footer {border-top:1px solid var(--line);padding-top:8px}
 .month-picker footer button {padding:0 12px;color:var(--muted);font-size:.88rem}
 .month-picker footer button:first-child {color:var(--accent)}
@@ -311,7 +361,7 @@ h3 small{color:var(--muted);font-weight:500}
 .task-filters{flex-direction:row;overflow-x:auto;scrollbar-width:none;padding-block:4px}
 .task-filters button{flex:none;gap:6px;font-size:.86rem;background:var(--surface-soft)}
 .task-filters button:focus-visible{outline-offset:-3px}
-.task-filters button[aria-pressed=true],.task-filters button[aria-pressed=true] small{background:var(--accent);color:white}
+.task-filters button[aria-pressed=true],.task-filters button[aria-pressed=true] small{background:var(--accent);color:var(--on-accent)}
 .task-filters svg{display:none}
 .month-bar{gap:8px}
 .spaces a{padding-inline:10px}
@@ -326,7 +376,7 @@ html{scroll-padding-bottom:calc(84px + env(safe-area-inset-bottom))}
 .topbar .brand,.create span{display:none}
 .account{position:absolute;right:14px;top:14px}
 #profile{top:56px;right:12px}
-nav{position:fixed;inset:auto 0 0;z-index:5;background:white;border-top:1px solid var(--line);height:auto;padding:7px 76px calc(7px + env(safe-area-inset-bottom)) 4px}
+nav{position:fixed;inset:auto 0 0;z-index:5;background:var(--raised);border-top:1px solid var(--line);height:auto;padding:7px 76px calc(7px + env(safe-area-inset-bottom)) 4px}
 nav a{flex:1;flex-direction:column;font-size:.76rem;padding:4px 0;gap:3px}
 nav a[aria-current]{box-shadow:none}
 .create{position:fixed;right:14px;bottom:calc(9px + env(safe-area-inset-bottom));width:48px;height:48px;border-radius:15px;padding:0;z-index:6}
@@ -359,7 +409,7 @@ nav a[aria-current]{box-shadow:none}
 .notes ul,.reader{padding:0;border:none;height:100%}
 .notes[data-reading=true] ul,.notes[data-reading=false] .reader{display:none}
 .reader-tools .back{display:flex}
-.note-card,.note-card[aria-current]{background:white;border-bottom:1px solid var(--line);border-radius:0;padding:17px 4px}
+.note-card,.note-card[aria-current]{background:var(--raised);border-bottom:1px solid var(--line);border-radius:0;padding:17px 4px}
 .editor form{padding:10px 14px}
 .editor-actions{flex-wrap:wrap}
   .date-fields { grid-template-columns: minmax(0, 1fr); }

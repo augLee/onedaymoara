@@ -1,0 +1,6 @@
+<resources>
+    <!-- 밝은 테마. 시스템 다크 모드에서는 values-night의 어두운 테마를 쓰며, WebView도 prefers-color-scheme: dark를 받는다. -->
+    <style name="App" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/surface</item>
+    </style>
+</resources>

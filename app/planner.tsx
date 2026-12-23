@@ -10,7 +10,7 @@ import { TaskWorkspace, taskStart } from "./tasks";
 import { Account } from "./account";
 import type { Scope } from "../lib/records";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useOptimistic, useState, useTransition } from "react";
 import { addDays, isDate, moveMonth } from "../lib/calendar";
 import { holidayOn } from "../lib/holidays";
@@ -45,7 +45,7 @@ function dateLabel(date: string) {
 
 export function Planner({
   initialList,
-  date,
+  date: pageDate,
   today,
   view,
   records,
@@ -65,6 +65,10 @@ export function Planner({
   records: Records;
 }) {
   const [query, setQuery] = useState("");
+  // 같은 달 안의 날짜 선택은 서버를 다시 거치지 않고 주소(history.pushState)만 바꾼다.
+  // 그 달의 기록은 이미 받아 두었으므로 선택 표시와 상세 패널이 탭 즉시 바뀐다.
+  const urlDate = useSearchParams().get("date");
+  const date = isDate(urlDate) && urlDate.startsWith(pageDate.slice(0, 7)) ? urlDate : pageDate;
   const shared = scope === "shared";
   const href = (date: string, view: View = "calendar") =>
     view === "notes" ? baseHref(date, view) : baseHref(date, view) + "&scope=" + scope;
@@ -117,7 +121,8 @@ export function Planner({
       window.clearTimeout(pendingDate.current?.timer);
       pendingDate.current = null;
     },
-    [target, date],
+    // 같은 달 안에서 날짜만 바뀔 때는 두 번째 탭을 기다리는 상태를 유지해야 하므로 pageDate 기준으로 정리한다.
+    [target, pageDate],
   );
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
 
@@ -368,12 +373,21 @@ export function Planner({
                                 if (e.detail === 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
                                   return;
                                 e.preventDefault();
-                                // 두 번째 탭을 받기 전에 날짜 이동으로 달력이 교체되지 않게 한다.
                                 window.clearTimeout(pendingDate.current?.timer);
                                 if (pendingDate.current?.day === day) {
                                   pendingDate.current = null;
                                   setTarget({ kind: "event", date: day });
+                                } else if (inMonth) {
+                                  // 같은 달은 즉시 선택하고, 350ms 안의 두 번째 탭은 일정 추가로 받는다.
+                                  if (day !== date) window.history.pushState(null, "", href(day));
+                                  pendingDate.current = {
+                                    day,
+                                    timer: window.setTimeout(() => {
+                                      pendingDate.current = null;
+                                    }, 350),
+                                  };
                                 } else {
+                                  // 다른 달은 서버에서 새 달을 받아야 하므로 두 번째 탭을 기다린 뒤 이동한다.
                                   pendingDate.current = {
                                     day,
                                     timer: window.setTimeout(() => {
@@ -411,12 +425,15 @@ export function Planner({
                                   event.color != null && palette[event.color].fill === "#ffffff"
                                     ? "inset 0 0 0 1px #bec8d7"
                                     : undefined,
-                                color: event.color == null ? undefined : palette[event.color].ink,
+                                color:
+                                  event.color == null
+                                    ? undefined
+                                    : `light-dark(${palette[event.color].ink}, ${palette[event.color].night})`,
                                 borderLeftColor: event.color == null ? undefined : palette[event.color].fill,
                                 backgroundColor:
                                   event.color == null
                                     ? undefined
-                                    : `color-mix(in srgb, ${palette[event.color].fill} 16%, white)`,
+                                    : `color-mix(in srgb, ${palette[event.color].fill} 16%, var(--surface))`,
                                 gridColumn: first + 1 + " / " + (last + 2),
                                 gridRow: row + 1,
                               }}
