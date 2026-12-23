@@ -149,6 +149,7 @@ public abstract class Widgets extends AppWidgetProvider {
         // 달력은 제목만 앱을 연다. 본문을 잘못 눌러도 홈 화면을 유지한다.
         v.setOnClickPendingIntent(R.id.root,calendar && !login ? null : open);
         v.setOnClickPendingIntent(R.id.title,open);
+        v.setOnClickPendingIntent(R.id.brand,open);
         v.setViewVisibility(R.id.nav,calendar && !login ? View.VISIBLE : View.GONE);
         v.setViewVisibility(R.id.stamp,calendar ? View.GONE : View.VISIBLE);
         v.setViewVisibility(R.id.refresh,login ? View.GONE : View.VISIBLE);
@@ -200,10 +201,9 @@ public abstract class Widgets extends AppWidgetProvider {
                         v.addView(R.id.rows,row);
                     }
                     if (overflow) {
-                        RemoteViews more = new RemoteViews(c.getPackageName(),R.layout.task);
+                        // 색은 레이아웃의 색 리소스로 지정해 다크 모드 전환을 런처가 바로 반영하게 한다.
+                        RemoteViews more = new RemoteViews(c.getPackageName(),R.layout.task_more);
                         more.setTextViewText(R.id.task,"외 "+(tasks.size()-shown)+"건");
-                        more.setTextColor(R.id.task,c.getColor(R.color.muted));
-                        more.setTextViewCompoundDrawablesRelative(R.id.task,0,0,0,0);
                         v.addView(R.id.rows,more);
                     }
                 }

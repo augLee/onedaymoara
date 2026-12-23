@@ -1,5 +1,5 @@
 "use client";
-import { palette } from "../lib/colors";
+import { colorRing, palette } from "../lib/colors";
 
 export function Swatches({
   name,
@@ -19,7 +19,7 @@ export function Swatches({
           aria-label={name + " " + label}
           aria-pressed={selected === i}
           title={label}
-          style={{ backgroundColor: fill, color: mark }}
+          style={{ backgroundColor: fill, color: mark, boxShadow: colorRing(i) }}
           onClick={() => choose(i)}
         >
           {selected === i ? "✓" : ""}

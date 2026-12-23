@@ -128,6 +128,9 @@ public class DeviceTest {
             Intent opened=shadowOf(app).getNextStartedActivity();
             assertEquals(Setup.class.getName(),opened.getComponent().getClassName());
             assertEquals(Agenda.link(origin,cal)+(cal?"&date="+day:""),Setup.destination(origin,opened));
+            // 제목이 좁아져도 로고로 앱을 열 수 있다.
+            assertTrue(view.findViewById(R.id.brand).performClick());
+            assertEquals(Setup.class.getName(),shadowOf(app).getNextStartedActivity().getComponent().getClassName());
             Widgets.signedOut(app);
             View next=manager.getViewFor(id);
             assertEquals(View.GONE,next.findViewById(R.id.grid).getVisibility());

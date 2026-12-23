@@ -32,7 +32,8 @@ export default async function Home({
     <>
       {member.remembered && <SessionRenewal />}
       <Planner
-        key={member.name + scope + view + date}
+        // 같은 달 안의 날짜 이동과 백그라운드 새로고침은 화면 상태(열린 편집 창 등)를 유지한다.
+        key={member.name + scope + view + date.slice(0, 7)}
         initialList={query.view === "inbox" ? "inbox" : "all"}
         name={member.name}
         active={!!member.active}

@@ -18,6 +18,14 @@ export const palette = [
 // 일정에 색을 고르지 않으면 공간의 고정색을 쓴다. 공간 색상 설정 기능은 없앴다(docs/decisions.md).
 export const spaceColor = { personal: 0, shared: 1 } as const;
 
+// 배경과 같은 계열이라 묻히는 색에 얇은 테두리를 준다. 화이트는 밝은 화면, 블랙은 다크 모드에서 필요하다.
+export function colorRing(index: number | null | undefined): string | undefined {
+  if (index == null) return undefined;
+  if (palette[index].fill === "#ffffff") return "inset 0 0 0 1px #bec8d7";
+  if (palette[index].fill === "#1c2024") return "inset 0 0 0 1px light-dark(transparent, #6b7486)";
+  return undefined;
+}
+
 export function isColorIndex(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 && value < palette.length;
 }

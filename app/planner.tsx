@@ -2,7 +2,7 @@
 
 import { Icon, Brand } from "./icons";
 import { Notes } from "./notes";
-import { palette } from "../lib/colors";
+import { colorRing, palette } from "../lib/colors";
 import { MonthPicker, SwipeCalendar, weekLayout } from "./month";
 
 import { TaskRows } from "./task-order";
@@ -11,7 +11,7 @@ import { Account } from "./account";
 import type { Scope } from "../lib/records";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useOptimistic, useState, useTransition } from "react";
+import { startTransition, useCallback, useEffect, useRef, useOptimistic, useState, useTransition } from "react";
 import { addDays, isDate, moveMonth } from "../lib/calendar";
 import { holidayOn } from "../lib/holidays";
 import {
@@ -73,7 +73,10 @@ export function Planner({
   const href = (date: string, view: View = "calendar") =>
     view === "notes" ? baseHref(date, view) : baseHref(date, view) + "&scope=" + scope;
   const router = useRouter();
-  const [target, setTarget] = useState<EditTarget | null>(null);
+  const [target, setEditTarget] = useState<EditTarget | null>(null);
+  // 편집 창을 연 순간의 날짜를 고정한다. 같은 달 날짜 이동은 화면을 새로 만들지 않으므로,
+  // 편집 중 뒤로 가기로 선택 날짜가 바뀌어도 다른 날짜에 저장되지 않게 한다.
+  const setTarget = (next: EditTarget | null) => setEditTarget(next && { ...next, date: next.date ?? date });
   const [taskView, setTaskView] = useState<TaskList>(initialList);
   const [toggleError, setToggleError] = useState("");
   const [isToggling, startToggle] = useTransition();
@@ -107,7 +110,8 @@ export function Planner({
     }
     window.addEventListener("keydown", quickAdd);
     return () => window.removeEventListener("keydown", quickAdd);
-  }, [view, target]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- setTarget은 date에 따라 바뀐다.
+  }, [view, target, date]);
   const label = dateLabel(date);
   const holiday = holidayOn(date);
   const dailyEvents = eventsOn(records.events, date);
@@ -125,6 +129,25 @@ export function Planner({
     [target, pageDate],
   );
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+
+  // 같은 달 날짜 선택은 서버를 거치지 않으므로, 배우자가 바꾼 공동 일정 등은
+  // 화면에 다시 돌아오거나 날짜를 고를 때 1분이 지났으면 백그라운드에서 받아 온다.
+  const loadedAt = useRef(0);
+  useEffect(() => {
+    loadedAt.current = Date.now();
+  }, [records]);
+  const refreshIfStale = useCallback(() => {
+    if (Date.now() - loadedAt.current < 60_000) return;
+    loadedAt.current = Date.now();
+    startTransition(() => router.refresh());
+  }, [router]);
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refreshIfStale();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [refreshIfStale]);
 
   function edit(item: RecordItem, focusComment = false) {
     setTarget({ kind: item.kind, item, focusComment });
@@ -380,6 +403,7 @@ export function Planner({
                                 } else if (inMonth) {
                                   // 같은 달은 즉시 선택하고, 350ms 안의 두 번째 탭은 일정 추가로 받는다.
                                   if (day !== date) window.history.pushState(null, "", href(day));
+                                  refreshIfStale();
                                   pendingDate.current = {
                                     day,
                                     timer: window.setTimeout(() => {
@@ -421,10 +445,7 @@ export function Planner({
                               className={event.shared ? "cell-title together" : "cell-title personal"}
                               key={event.id + event.start}
                               style={{
-                                boxShadow:
-                                  event.color != null && palette[event.color].fill === "#ffffff"
-                                    ? "inset 0 0 0 1px #bec8d7"
-                                    : undefined,
+                                boxShadow: colorRing(event.color),
                                 color:
                                   event.color == null
                                     ? undefined
@@ -490,6 +511,7 @@ export function Planner({
                             <i
                               style={{
                                 backgroundColor: event.color == null ? undefined : palette[event.color].fill,
+                                boxShadow: colorRing(event.color),
                               }}
                               className={event.shared ? "shared-dot" : "event-dot"}
                             />
@@ -613,7 +635,7 @@ export function Planner({
           shared={target.item ? !!target.item.shared : shared}
           target={target}
           date={target.date ?? date}
-          defaultDue={view === "tasks" ? "" : date}
+          defaultDue={view === "tasks" ? "" : (target.date ?? date)}
           close={() => setTarget(null)}
           defaultWhen={view === "tasks" ? taskStart(taskView, today) : today}
 

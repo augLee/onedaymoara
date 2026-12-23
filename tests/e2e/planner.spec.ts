@@ -518,3 +518,24 @@ test("시스템 다크 모드를 따라 어두운 화면으로 표시한다", as
   await page.emulateMedia({ colorScheme: "light" });
   await expect.poll(() => background("body")).toBe("rgb(255, 255, 255)");
 });
+
+test("편집 중 뒤로 가기로 날짜가 바뀌어도 처음 연 날짜에 저장한다", async ({ page, isMobile }) => {
+  const day = isMobile ? "2034-05-09" : "2034-05-08";
+  const body = label("뒤로 가기 기록");
+  await page.goto("/?date=2034-05-01&scope=private");
+  await page.locator(`.day-cell[href*="${day}"]`).click();
+  await expect(page).toHaveURL(new RegExp(day));
+  await page.getByRole("button", { name: "하루 기록 작성" }).click();
+  const editor = page.getByRole("dialog");
+  await expect(editor.getByText(day)).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/2034-05-01/);
+  await expect(editor.getByText(day)).toBeVisible();
+  await editor.getByPlaceholder("오늘의 일을 기록해 보세요").fill(body);
+  await editor.getByRole("button", { name: "저장" }).click();
+  await expect(editor).toBeHidden();
+  // 뒤로 간 5월 1일이 아니라 편집 창을 연 날짜에 저장된다.
+  await expect(page.getByText(body)).toHaveCount(0);
+  await page.goto(`/?date=${day}&scope=private`);
+  await expect(page.getByText(body)).toBeVisible();
+});
