@@ -41,6 +41,18 @@ public class DeviceTest {
         assertEquals(origin+"/",Setup.destination(origin,new Intent("haru.calendar").putExtra("date","2026-99-99")));
     }
 
+    @Test public void rendererGoneKeepsAppAlive() {
+        Setup setup = Robolectric.buildActivity(Setup.class,new Intent(Intent.ACTION_MAIN)).setup().get();
+        WebView web = setup.findViewById(R.id.web);
+        WebViewClient client = shadowOf(web).getWebViewClient();
+        assertTrue(client.onRenderProcessGone(web,null));
+        assertNull(setup.findViewById(R.id.web));
+        Button retry = setup.findViewById(R.id.retry);
+        assertEquals(View.VISIBLE,retry.getVisibility());
+        assertEquals("화면 오류 · 다시 열기",retry.getText().toString());
+        setup.onBackPressed();
+    }
+
     @Test public void navigation() {
         Widgets.move(app,1,1,day);
         assertEquals(LocalDate.parse("2027-01-01"),Widgets.selected(app,1,day));

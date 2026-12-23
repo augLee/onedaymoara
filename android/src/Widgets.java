@@ -64,7 +64,19 @@ public abstract class Widgets extends AppWidgetProvider {
     }
 
     static void refresh(Context c) {
-        String token = Session.read(c);
+        String token;
+        try { token = Session.read(c); }
+        catch (Session.Unavailable error) {
+            // WebView 문제로 로그인 정보를 못 읽은 것이므로 로그아웃 처리하지 않고 이미 표시된 화면을 유지한다.
+            for (boolean calendar : new boolean[]{true,false}) {
+                for (int id : ids(c,calendar)) {
+                    if (loaded(c).getBoolean(String.valueOf(id),false)) continue;
+                    display(c,id,calendar,calendar ? selected(c,id,LocalDate.now(Agenda.SEOUL)) : LocalDate.now(Agenda.SEOUL),
+                        null,null,"시스템 WebView를 확인해 주세요. 눌러서 하루모아 열기",true);
+                }
+            }
+            return;
+        }
         if (token == null) { signedOut(c); return; }
         ZonedDateTime now = ZonedDateTime.now(Agenda.SEOUL);
         Api api = new Api(c.getString(R.string.origin));
@@ -74,12 +86,12 @@ public abstract class Widgets extends AppWidgetProvider {
                 LocalDate date = calendar ? selected(c,id,now.toLocalDate()) : now.toLocalDate();
                 try {
                     JSONArray items = api.records(token,date,calendar);
-                    if (!token.equals(Session.read(c)) || Thread.currentThread().isInterrupted()) return;
+                    if (!sameSession(c,token) || Thread.currentThread().isInterrupted()) return;
                     if (calendar && !date.equals(selected(c,id,now.toLocalDate()))) continue;
                     display(c,id,calendar,date,items,now,null,false);
                     loaded(c).edit().putBoolean(String.valueOf(id),true).apply();
                 } catch (Exception error) {
-                    if (!token.equals(Session.read(c)) || Thread.currentThread().isInterrupted()) return;
+                    if (!sameSession(c,token) || Thread.currentThread().isInterrupted()) return;
                     if (error instanceof Api.Failure && ((Api.Failure)error).status == 401) {
                         signedOut(c);
                         return;
@@ -90,6 +102,12 @@ public abstract class Widgets extends AppWidgetProvider {
                 }
             }
         }
+    }
+
+    // 쿠키 저장소를 읽지 못하면 계정이 바뀌었을 수도 있으므로 이번 갱신을 중단한다.
+    private static boolean sameSession(Context c, String token) {
+        try { return token.equals(Session.read(c)); }
+        catch (Session.Unavailable error) { return false; }
     }
 
     static void signedOut(Context c) {
