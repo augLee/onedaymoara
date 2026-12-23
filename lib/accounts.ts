@@ -9,7 +9,8 @@ const legacy = resolve(/*turbopackIgnore: true*/ process.env.PLANNER_DB_PATH || 
 export const root = legacy + ".v2";
 export type Member = { slot: 1 | 2; name: string; active: number };
 const cookieName = "haru_session";
-const lifetime = 7 * 86400;
+const regularLifetime = 7 * 86400;
+const rememberedLifetime = 90 * 86400;
 const secret = () => randomBytes(32).toString("hex");
 const digest = (token: string) => createHash("sha256").update(token).digest("hex");
 let connection: DatabaseSync | undefined;
@@ -30,9 +31,10 @@ function accounts() {
 export async function currentMember() {
   const token = (await cookies()).get(cookieName)?.value;
   if (!token) return null;
-  return accounts()
+  const member = accounts()
     .prepare("SELECT slot,name,active FROM sessions JOIN members USING(slot) WHERE hash=? AND expires>?")
     .get(digest(token), Date.now()) as Member | undefined;
+  return member && { ...member, remembered: token.startsWith("r_") };
 }
 export function invalidRequest(request: Request) {
   const origin = request.headers.get("origin");
@@ -128,6 +130,16 @@ export async function sessionAction(request: Request) {
   const now = Date.now();
   const token = jar.get(cookieName)?.value || "";
   const secure = (request.headers.get("x-forwarded-proto") ?? new URL(request.url).protocol.slice(0, -1)) === "https";
+  const cookieOptions = { httpOnly: true, sameSite: "strict" as const, secure, path: "/" };
+  if (data.action === "renew") {
+    // 토큰 전체의 해시가 일치해야 한다. 일반 세션에는 로그인 유지를 사후 적용하지 않는다.
+    if (!/^r_[0-9a-f]{64}$/.test(token)) return new Response(null, { status: 401 });
+    const updated = db.prepare("UPDATE sessions SET expires=? WHERE hash=? AND expires>?")
+      .run(now + rememberedLifetime * 1000, digest(token), now);
+    if (!updated.changes) return new Response(null, { status: 401 });
+    jar.set(cookieName, token, { ...cookieOptions, maxAge: rememberedLifetime });
+    return new Response(null, { status: 204 });
+  }
   if (data.action === "logout") {
     db.prepare("DELETE FROM sessions WHERE hash=?").run(digest(token));
     jar.delete(cookieName);
@@ -169,7 +181,9 @@ export async function sessionAction(request: Request) {
     failedAttempt = true;
     return denied();
   };
-  const session = secret();
+  const remember = action === "login" && data.remember === true;
+  const lifetime = remember ? rememberedLifetime : regularLifetime;
+  const session = (remember ? "r_" : "") + secret();
   db.exec("BEGIN IMMEDIATE");
   try {
     let slot: number;
@@ -215,6 +229,6 @@ export async function sessionAction(request: Request) {
     // 실패 기록은 되돌린 트랜잭션 밖에서 남긴다.
     if (failedAttempt) recordFailure(db, keys, now);
   }
-  jar.set(cookieName, session, { httpOnly: true, sameSite: "strict", secure, path: "/", maxAge: lifetime });
+  jar.set(cookieName, session, { ...cookieOptions, maxAge: lifetime });
   return new Response(null, { status: 204 });
 }

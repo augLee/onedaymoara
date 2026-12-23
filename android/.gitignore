@@ -1,0 +1,4 @@
+/build/
+/.local/
+*.jks
+*.keystore

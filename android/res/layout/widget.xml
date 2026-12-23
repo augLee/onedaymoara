@@ -1,0 +1,37 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/surface" android:orientation="vertical" android:paddingHorizontal="11dp"
+    android:paddingVertical="6dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="38dp"
+        android:gravity="center_vertical" android:orientation="horizontal">
+        <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/brand"
+            android:importantForAccessibility="no"/>
+        <TextView android:id="@+id/title" android:layout_width="0dp" android:layout_weight="1"
+            android:layout_height="match_parent" android:gravity="center_vertical" android:layout_marginStart="6dp" android:textSize="18sp" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="12sp" android:autoSizeMaxTextSize="18sp" android:autoSizeStepGranularity="1sp"
+            android:textStyle="bold" android:textColor="#20283B" android:text="하루모아" android:maxLines="1"/>
+        <LinearLayout android:id="@+id/nav" android:orientation="horizontal"
+            android:layout_width="wrap_content" android:layout_height="match_parent" android:visibility="gone">
+            <TextView android:id="@+id/prev" android:layout_width="36dp" android:layout_height="match_parent"
+                android:text="‹" android:textSize="26dp" android:textColor="#345EDB" android:gravity="center"
+                android:contentDescription="이전 달"/>
+            <TextView android:id="@+id/today" android:layout_width="40dp" android:layout_height="match_parent"
+                android:text="오늘" android:textSize="14sp" android:textColor="#345EDB" android:gravity="center"
+                android:textStyle="bold" android:contentDescription="이번 달"/>
+            <TextView android:id="@+id/next" android:layout_width="36dp" android:layout_height="match_parent"
+                android:text="›" android:textSize="26dp" android:textColor="#345EDB" android:gravity="center"
+                android:contentDescription="다음 달"/>
+        </LinearLayout>
+        <TextView android:id="@+id/stamp" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="#62718A" android:textSize="11sp"/>
+        <ImageButton android:id="@+id/refresh" android:layout_width="32dp" android:layout_height="38dp"
+            android:background="@android:color/transparent" android:src="@drawable/refresh"
+            android:contentDescription="새로고침" android:visibility="gone"/>
+    </LinearLayout>
+    <ImageView android:id="@+id/grid" android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:scaleType="fitXY" android:visibility="gone"/>
+    <TextView android:id="@+id/message" android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:gravity="center" android:textColor="#62718A"
+        android:textSize="14sp" android:text="하루모아 연결 중…"/>
+    <LinearLayout android:id="@+id/rows" android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:orientation="vertical" android:visibility="gone"/>
+</LinearLayout>

@@ -20,6 +20,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ### 코드 변경 검증
 
+- 작업을 마치면 이번 작업에 해당하는 변경만 커밋해 GitHub에 푸시하고 원격 반영을 확인한다. 코드 변경 시 아래 검증을 먼저 실행한다.
+
 코드를 변경한 뒤 `npm run typecheck`, `npm run build`, `npm test`를 실행한다. 실제로 실행해 확인한 결과만 보고한다.
 
 ### 현재 우선순위

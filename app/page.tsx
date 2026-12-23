@@ -1,5 +1,5 @@
 import { currentMember, partnerState } from "../lib/accounts";
-import { Account } from "./account";
+import { Account, SessionRenewal } from "./account";
 import { isDate, todayInSeoul } from "../lib/calendar";
 import { readRecords } from "../lib/storage";
 import { Planner } from "./planner";
@@ -29,17 +29,20 @@ export default async function Home({
         ? "notes"
         : "calendar";
   return (
-    <Planner
-      key={member.name + scope + view + date}
-      initialList={query.view === "inbox" ? "inbox" : "all"}
-      name={member.name}
-      active={!!member.active}
-      partner={member.slot === 1 ? partnerState() : undefined}
-      scope={scope}
-      date={date}
-      today={today}
-      view={view}
-      records={readRecords(member, view, date, scope)}
-    />
+    <>
+      {member.remembered && <SessionRenewal />}
+      <Planner
+        key={member.name + scope + view + date}
+        initialList={query.view === "inbox" ? "inbox" : "all"}
+        name={member.name}
+        active={!!member.active}
+        partner={member.slot === 1 ? partnerState() : undefined}
+        scope={scope}
+        date={date}
+        today={today}
+        view={view}
+        records={readRecords(member, view, date, scope)}
+      />
+    </>
   );
 }

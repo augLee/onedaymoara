@@ -470,3 +470,34 @@ test("날짜를 정하지 않은 새 할 일은 오늘 시작이고 오늘 시�
   await expect(page.getByRole("checkbox", { name: quick + " 완료" })).toHaveCount(0);
   expect(today).toMatch(/^20\d\d-/);
 });
+
+test("하루모아 앱에서 로그인한 뒤 위젯이 요청한 화면을 유지하고 세션을 갱신한다", async ({ browser }) => {
+  const context = await browser.newContext({
+    userAgent: "Mozilla/5.0 (Linux; Android 14) HaruMoaAndroid/2",
+    storageState: { cookies: [], origins: [] },
+  });
+  try {
+    const page = await context.newPage();
+    await page.goto("/?view=tasks");
+    await expect(page.getByLabel(/이 기기에서 로그인 유지/)).toBeChecked();
+    await page.getByLabel(/^이름/).fill(owner.name);
+    await page.getByLabel(/^비밀번호/).fill(owner.password);
+    const renewed = page.waitForResponse((response) =>
+      response.url().endsWith("/api/session") && response.request().postDataJSON()?.action === "renew",
+    );
+    await page.getByRole("button", { name: "로그인" }).click();
+    expect((await renewed).status()).toBe(204);
+    await expect(page.getByLabel("할 일 검색")).toBeVisible();
+    const cookie = (await context.cookies()).find((item) => item.name === "haru_session");
+    expect(cookie?.httpOnly).toBe(true);
+    expect(cookie!.expires - Date.now() / 1000).toBeGreaterThan(89 * 86400);
+    await page.goto("/?view=calendar&scope=all&date=2027-01-01");
+    await expect(page.locator("#calendar-month")).toContainText("2027년 1월");
+    await page.getByRole("button", { name: "계정 메뉴" }).click();
+    await page.getByRole("button", { name: "로그아웃" }).click();
+    await expect(page.getByRole("button", { name: "로그인" })).toBeVisible();
+    expect((await context.cookies()).some((item) => item.name === "haru_session")).toBe(false);
+  } finally {
+    await context.close();
+  }
+});

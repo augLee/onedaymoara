@@ -85,3 +85,27 @@ test("클라이언트가 X-Forwarded-For 앞쪽에 넣은 주소로는 잠금을
   // 헤더가 없는 요청은 Next.js가 127.0.0.1로 채우며, 지금까지 그 주소의 실패는 13회라 아직 잠기지 않았다.
   assert.equal(await login(owner, password, { client: "10.9.9.9, 203.0.113.7" }), 429);
 });
+
+test("로그인 유지에 동의한 유효 세션만 갱신하고 로그아웃 후에는 거부한다", async () => {
+  const post = (data, cookie = "") => fetch(app.origin + "/api/session", {
+    method: "POST",
+    headers: { Origin: app.origin, "Content-Type": "application/json", Cookie: cookie },
+    body: JSON.stringify(data),
+  });
+  const renew = (cookie) => post({ action: "renew" }, cookie);
+  for (const remember of [false, true]) {
+    const response = await post({ action: "login", name: owner, password, remember });
+    assert.equal(response.status, 204);
+    const header = response.headers.get("set-cookie");
+    assert.match(header, /HttpOnly/i);
+    assert.match(header, /SameSite=strict/i);
+    assert.match(header, remember ? /Max-Age=7776000/ : /Max-Age=604800/);
+    const cookie = header.split(";")[0];
+    const fresh = await renew(cookie);
+    assert.equal(fresh.status, remember ? 204 : 401);
+    if (remember) assert.match(fresh.headers.get("set-cookie"), /Max-Age=7776000/);
+    else assert.equal((await renew(cookie.replace("=", "=r_"))).status, 401);
+    assert.equal((await post({ action: "logout" }, cookie)).status, 204);
+    assert.equal((await renew(cookie)).status, 401);
+  }
+});

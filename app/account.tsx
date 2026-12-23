@@ -16,10 +16,32 @@ async function session(action: string, fields: object = {}) {
   } catch {
     /* 저장소가 차단된 브라우저에서도 현재 화면은 초기화한다. */
   }
-  window.location.replace("/");
+  window.location.replace(action === "login" ? "/" + window.location.search : "/");
   return "";
 }
+// 갱신은 화면을 실제로 열었을 때만 한다. 위젯의 백그라운드 조회는 만료를 연장하지 않는다.
+let renewedAt = 0;
+export function SessionRenewal() {
+  useEffect(() => {
+    const renew = async () => {
+      if (document.hidden || Date.now() - renewedAt < 3_600_000) return;
+      const response = await fetch("/api/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "renew" }),
+      }).catch(() => null);
+      if (response?.ok) renewedAt = Date.now();
+      if (response?.status === 401) window.location.reload();
+    };
+    void renew();
+    document.addEventListener("visibilitychange", renew);
+    return () => document.removeEventListener("visibilitychange", renew);
+  }, []);
+  return null;
+}
+
 export function Account({ name, partner }: { name?: string; partner?: boolean | null }) {
+  const [remember, setRemember] = useState(false);
   const [mode, setMode] = useState("login");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -27,6 +49,7 @@ export function Account({ name, partner }: { name?: string; partner?: boolean | 
   const [copyStatus, setCopyStatus] = useState("");
   const inviteInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
+    setRemember(navigator.userAgent.includes("HaruMoaAndroid/"));
     const reset = () => {
       document.body.hidden = true;
       window.location.replace("/");
@@ -133,7 +156,11 @@ export function Account({ name, partner }: { name?: string; partner?: boolean | 
         onSubmit={(e) => {
           e.preventDefault();
           const form = new FormData(e.currentTarget);
-          void act(mode, { ...Object.fromEntries(form), claim: form.has("claim") });
+          void act(mode, {
+            ...Object.fromEntries(form),
+            claim: form.has("claim"),
+            remember: mode === "login" && remember,
+          });
         }}
       >
         <label>
@@ -165,6 +192,12 @@ export function Account({ name, partner }: { name?: string; partner?: boolean | 
             autoComplete={mode === "login" ? "current-password" : "new-password"}
           />
         </label>
+        {mode === "login" && (
+          <label className="checkbox-label">
+            <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+            이 기기에서 로그인 유지 (90일 미접속 시 만료)
+          </label>
+        )}
         {mode !== "login" && (
           <label>
             {mode === "owner" ? "서버 설정" : "초대"} 코드
