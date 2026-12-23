@@ -1,0 +1,12 @@
+<!-- 할 일 한 줄: 체크(두 번 눌러 완료) + 제목(눌러서 펼치기) + 펼침 표시. 높이는 기존 줄 계산(26sp)과 같다. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/row" android:layout_width="match_parent" android:layout_height="26sp"
+    android:gravity="center_vertical" android:orientation="horizontal">
+    <ImageView android:id="@+id/check" android:layout_width="36dp" android:layout_height="match_parent"
+        android:scaleType="center" android:src="@drawable/check_done" android:contentDescription="완료"/>
+    <TextView android:id="@+id/task" android:layout_width="0dp" android:layout_weight="1"
+        android:layout_height="match_parent" android:includeFontPadding="false" android:gravity="center_vertical"
+        android:ellipsize="end" android:maxLines="1" android:textColor="@color/muted" android:textSize="18sp"/>
+    <TextView android:id="@+id/chevron" android:layout_width="32dp" android:layout_height="match_parent"
+        android:gravity="center" android:text="▸" android:textColor="@color/muted" android:textSize="15sp"/>
+</LinearLayout>

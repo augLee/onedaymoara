@@ -1,0 +1,5 @@
+<!-- 위젯에서 오늘 완료한 항목 묶음. 눌러서 펼치고 접는다. -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/task" android:layout_width="match_parent" android:layout_height="26sp"
+    android:includeFontPadding="false" android:gravity="center_vertical" android:maxLines="1"
+    android:textColor="@color/muted" android:textSize="15sp" android:textStyle="bold" android:paddingStart="8dp"/>

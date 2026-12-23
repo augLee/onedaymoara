@@ -66,6 +66,97 @@ public class DeviceTest {
         assertEquals(0xff171b23,app.getColor(R.color.surface));
     }
 
+    private static java.util.List<String> texts(View view) {
+        LinearLayout rows = view.findViewById(R.id.rows);
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (int i = 0; i < rows.getChildCount(); i++)
+            out.add(((TextView) rows.getChildAt(i).findViewById(R.id.task)).getText().toString());
+        return out;
+    }
+
+    private static void preview(View view, String name) throws Exception {
+        String out = System.getProperty("preview");
+        if (out == null) return;
+        int w = 700, h = 500;
+        view.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));
+        view.layout(0,0,w,h);
+        Bitmap bmp = Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+        view.draw(new Canvas(bmp));
+        try (FileOutputStream file = new FileOutputStream(out+"/"+name+".png")) {
+            bmp.compress(Bitmap.CompressFormat.PNG,100,file);
+        }
+    }
+
+    @Test public void taskCheckAndFold() throws Exception {
+        AppWidgetManager m = AppWidgetManager.getInstance(app);
+        ShadowAppWidgetManager manager = shadowOf(m);
+        int id = manager.createWidget(Widgets.Tasks.class,R.layout.widget);
+        Bundle options = new Bundle();
+        options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,350);
+        options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT,250);
+        m.updateAppWidgetOptions(id,options);
+        JSONArray data = new JSONArray()
+            .put(new JSONObject().put("kind","task").put("id","a").put("version","v1").put("title","장보기")
+                .put("when",day.toString()).put("completed",false).put("memo","우유, 계란")
+                .put("checklist",new JSONArray().put(new JSONObject().put("title","우유").put("done",false))
+                    .put(new JSONObject().put("title","계란").put("done",true))))
+            .put(new JSONObject().put("kind","task").put("id","b").put("version","v1").put("title","운동")
+                .put("when",day.toString()).put("completed",false).put("checklist",new JSONArray()));
+        java.util.List<JSONObject> writes = new java.util.ArrayList<>();
+        TaskWidget.writer = (c, token, task) -> { writes.add(task); return new JSONObject().put("version","v2"); };
+        CookieManager.getInstance().setCookie(origin+"/","haru_session="+"b".repeat(64)+"; Secure; Path=/");
+        TaskWidget.store(app,id,data,day.atTime(9,30).atZone(Agenda.SEOUL));
+        TaskWidget.redraw(app,id);
+        Widgets tasks = new Widgets.Tasks();
+        assertEquals(java.util.Arrays.asList("장보기","운동"),texts(manager.getViewFor(id)));
+
+        // 제목을 누르면 메모와 세부 체크리스트가 펼쳐지고 다시 누르면 접힌다.
+        tasks.onReceive(app,TaskWidget.intent(app,id,TaskWidget.EXPAND,"a",0));
+        assertEquals(java.util.Arrays.asList("장보기","우유, 계란","우유","계란","운동"),texts(manager.getViewFor(id)));
+        preview(manager.getViewFor(id),"tasks-open");
+        assertEquals("▾",((TextView)((LinearLayout)manager.getViewFor(id).findViewById(R.id.rows)).getChildAt(0)
+            .findViewById(R.id.chevron)).getText().toString());
+
+        // 세부 항목은 한 번에 체크되어 저장된다.
+        tasks.onReceive(app,TaskWidget.intent(app,id,TaskWidget.ITEM,"a",0));
+        SyncJob.IO.submit(() -> {}).get();
+        assertEquals(1,writes.size());
+        assertTrue(writes.get(0).getJSONArray("checklist").getJSONObject(0).getBoolean("done"));
+        tasks.onReceive(app,TaskWidget.intent(app,id,TaskWidget.EXPAND,"a",0));
+        assertEquals(java.util.Arrays.asList("장보기","운동"),texts(manager.getViewFor(id)));
+
+        // 첫 탭은 확인만 요청하고, 두 번째 탭에서 완료를 저장한다.
+        tasks.onReceive(app,TaskWidget.intent(app,id,TaskWidget.CHECK,"b",0));
+        SyncJob.IO.submit(() -> {}).get();
+        assertEquals(1,writes.size());
+        assertEquals("한 번 더 누르면 완료",texts(manager.getViewFor(id)).get(1));
+        preview(manager.getViewFor(id),"tasks-confirm");
+        tasks.onReceive(app,TaskWidget.intent(app,id,TaskWidget.CHECK,"b",0));
+        SyncJob.IO.submit(() -> {}).get();
+        assertEquals(2,writes.size());
+        assertTrue(writes.get(1).getBoolean("completed"));
+        assertEquals("v1",writes.get(1).getString("version"));
+        assertEquals(java.util.Arrays.asList("장보기","완료 1  ▸"),texts(manager.getViewFor(id)));
+
+        // 완료 묶음을 펼쳐 체크를 되돌린다.
+        tasks.onReceive(app,TaskWidget.intent(app,id,TaskWidget.SECTION,"",0));
+        assertEquals(java.util.Arrays.asList("장보기","완료 1  ▾","운동"),texts(manager.getViewFor(id)));
+        preview(manager.getViewFor(id),"tasks-done");
+        tasks.onReceive(app,TaskWidget.intent(app,id,TaskWidget.UNDO,"b",0));
+        SyncJob.IO.submit(() -> {}).get();
+        assertEquals(3,writes.size());
+        assertFalse(writes.get(2).getBoolean("completed"));
+        assertEquals("v2",writes.get(2).getString("version"));
+        assertEquals(java.util.Arrays.asList("장보기","운동"),texts(manager.getViewFor(id)));
+
+        // 다른 곳에서 먼저 바뀌었으면(409) 안내하고 다시 받아 온다.
+        TaskWidget.writer = (c, token, task) -> { throw new Api.Failure(409); };
+        tasks.onReceive(app,TaskWidget.intent(app,id,TaskWidget.ITEM,"a",1));
+        SyncJob.IO.submit(() -> {}).get();
+        assertEquals("다른 곳에서 변경됨",((TextView)manager.getViewFor(id).findViewById(R.id.stamp)).getText().toString());
+    }
+
     @Test public void navigation() {
         Widgets.move(app,1,1,day);
         assertEquals(LocalDate.parse("2027-01-01"),Widgets.selected(app,1,day));

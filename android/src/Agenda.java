@@ -12,14 +12,31 @@ final class Agenda {
 
     static List<String> todayTasks(JSONArray tasks, LocalDate today) throws JSONException {
         List<String> titles = new ArrayList<>();
+        for (JSONObject task : todayItems(tasks, today)) titles.add(task.getString("title"));
+        return titles;
+    }
+
+    // 시작일 또는 마감일이 오늘까지인 미완료 할 일.
+    static List<JSONObject> todayItems(JSONArray tasks, LocalDate today) throws JSONException {
+        List<JSONObject> items = new ArrayList<>();
         for (int i = 0; i < tasks.length(); i++) {
             JSONObject task = tasks.getJSONObject(i);
             if (task.getBoolean("completed")) continue;
             String when = task.isNull("when") ? "" : task.optString("when", "");
             String due = task.isNull("due") ? "" : task.optString("due", "");
-            if (arrived(when, today) || arrived(due, today)) titles.add(task.getString("title"));
+            if (arrived(when, today) || arrived(due, today)) items.add(task);
         }
-        return titles;
+        return items;
+    }
+
+    // 서버에는 완료 시각이 없으므로, 위젯이 오늘 완료 처리한 id 중 아직 완료 상태인 것만 고른다.
+    static List<JSONObject> doneToday(JSONArray tasks, Set<String> ids) throws JSONException {
+        List<JSONObject> items = new ArrayList<>();
+        for (int i = 0; i < tasks.length(); i++) {
+            JSONObject task = tasks.getJSONObject(i);
+            if (task.getBoolean("completed") && ids.contains(task.optString("id"))) items.add(task);
+        }
+        return items;
     }
 
     private static boolean arrived(String value, LocalDate today) {

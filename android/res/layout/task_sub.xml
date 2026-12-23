@@ -1,0 +1,10 @@
+<!-- 펼친 할 일의 세부 체크리스트 한 줄. 한 번 누르면 체크/해제한다. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/row" android:layout_width="match_parent" android:layout_height="26sp"
+    android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="30dp">
+    <ImageView android:id="@+id/check" android:layout_width="32dp" android:layout_height="match_parent"
+        android:scaleType="center" android:src="@drawable/check_empty" android:contentDescription="세부 항목"/>
+    <TextView android:id="@+id/task" android:layout_width="0dp" android:layout_weight="1"
+        android:layout_height="match_parent" android:includeFontPadding="false" android:gravity="center_vertical"
+        android:ellipsize="end" android:maxLines="1" android:textColor="@color/ink" android:textSize="16sp"/>
+</LinearLayout>

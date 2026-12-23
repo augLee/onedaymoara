@@ -51,11 +51,44 @@ public class WidgetTest {
         assert month.bars.stream().anyMatch(b -> b.title.equals("자정") && b.first == 10 && b.last == 10);
         assert month.bars.stream().filter(b -> b.title.equals("반복")).count() == 4;
         assert new Agenda(LocalDate.parse("2026-02-01"),day,new JSONArray(),2).weeks == 4;
+
+        // 위젯 완료 체크: 웹과 같은 PUT으로 저장하고, 예전 version은 409로 거부된다.
+        JSONObject today = null, late = null;
+        for (JSONObject task : Agenda.todayItems(tasks,day)) {
+            if (task.getString("title").equals("오늘")) today = task;
+            if (task.getString("title").equals("지연")) late = task;
+        }
+        JSONObject saved = api.update(token,new JSONObject(today.toString()).put("completed",true));
+        assert !saved.getString("version").equals(today.getString("version"));
+        assert Agenda.todayTasks(api.records(token,day,false),day).equals(Arrays.asList("마감","지연"));
+        assert Agenda.doneToday(api.records(token,day,false),new java.util.HashSet<>(Arrays.asList(today.getString("id")))).size() == 1;
+        try {
+            api.update(token,new JSONObject(today.toString()).put("completed",false));
+            throw new AssertionError("Stale version accepted");
+        } catch (Api.Failure e) { assert e.status == 409 : e.status; }
+        api.update(token,new JSONObject(saved.toString()).put("completed",false));
+        assert Agenda.todayTasks(api.records(token,day,false),day).contains("오늘");
+
+        // 세부 체크리스트 항목 체크가 저장된다.
+        JSONArray checklist = new JSONArray().put(new JSONObject().put("title","준비").put("done",true))
+            .put(new JSONObject().put("title","출발").put("done",false));
+        api.update(token,new JSONObject(late.toString()).put("checklist",checklist));
+        for (JSONObject task : Agenda.todayItems(api.records(token,day,false),day)) {
+            if (!task.getString("title").equals("지연")) continue;
+            assert task.getJSONArray("checklist").getJSONObject(0).getBoolean("done");
+            assert !task.getJSONArray("checklist").getJSONObject(1).getBoolean("done");
+            late = task;
+        }
+
         session(api, token,null,null);
         try {
             api.records(token,day,true);
             throw new AssertionError("Logged out session accepted");
         } catch (Api.Failure e) { assert e.status == 401; }
-        System.out.println("Widget session, calendar, tasks, links and logout passed");
+        try {
+            api.update(token,new JSONObject(late.toString()).put("completed",true));
+            throw new AssertionError("Logged out update accepted");
+        } catch (Api.Failure e) { assert e.status == 401 : e.status; }
+        System.out.println("Widget session, calendar, tasks, task updates, links and logout passed");
     }
 }

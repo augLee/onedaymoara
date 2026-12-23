@@ -7,8 +7,6 @@ import android.os.Bundle;
 import android.view.View;
 import android.widget.RemoteViews;
 import java.time.*;
-import java.time.format.DateTimeFormatter;
-import java.util.List;
 import org.json.*;
 
 public abstract class Widgets extends AppWidgetProvider {
@@ -47,11 +45,13 @@ public abstract class Widgets extends AppWidgetProvider {
         for (int id : ids) {
             months(c).edit().remove(String.valueOf(id)).apply();
             loaded(c).edit().remove(String.valueOf(id)).apply();
+            TaskWidget.clear(c,id);
         }
     }
     @Override public void onReceive(Context c, Intent intent) {
         String action = intent.getAction();
         if (REFRESH.equals(action)) SyncJob.schedule(c);
+        else if (this instanceof Tasks && TaskWidget.handles(action)) TaskWidget.receive(this,c,intent);
         else if (this instanceof Calendar && (PREV.equals(action) || NEXT.equals(action) || TODAY.equals(action))) {
             int id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,0);
             if (id <= 0) return;
@@ -88,6 +88,7 @@ public abstract class Widgets extends AppWidgetProvider {
                     JSONArray items = api.records(token,date,calendar);
                     if (!sameSession(c,token) || Thread.currentThread().isInterrupted()) return;
                     if (calendar && !date.equals(selected(c,id,now.toLocalDate()))) continue;
+                    if (!calendar) TaskWidget.store(c,id,items,now);
                     display(c,id,calendar,date,items,now,null,false);
                     loaded(c).edit().putBoolean(String.valueOf(id),true).apply();
                 } catch (Exception error) {
@@ -119,6 +120,7 @@ public abstract class Widgets extends AppWidgetProvider {
     static void signedOut(Context c) {
         months(c).edit().clear().apply();
         loaded(c).edit().clear().apply();
+        TaskWidget.clearAll(c);
         for (boolean calendar : new boolean[]{true,false}) {
             for (int id : ids(c,calendar)) {
                 display(c,id,calendar,LocalDate.now(Agenda.SEOUL),null,null,"눌러서 하루모아에 로그인하세요.",true);
@@ -182,31 +184,10 @@ public abstract class Widgets extends AppWidgetProvider {
                 v.setContentDescription(R.id.grid,"일정 "+items.length()+"건");
                 v.setViewVisibility(R.id.grid,View.VISIBLE);
             } else {
-                v.setTextViewText(R.id.stamp,now.format(DateTimeFormatter.ofPattern("HH:mm")));
-                List<String> tasks = Agenda.todayTasks(items,now.toLocalDate());
-                v.setTextViewText(R.id.title,"오늘 할 일  "+tasks.size());
-                if (tasks.isEmpty()) {
-                    v.setViewVisibility(R.id.message,View.VISIBLE);
-                    v.setTextViewText(R.id.message,"오늘 남은 할 일이 없습니다.");
-                } else {
-                    v.setViewVisibility(R.id.rows,View.VISIBLE);
-                    android.util.DisplayMetrics metrics = c.getResources().getDisplayMetrics();
-                    float line = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,26,metrics) / metrics.density;
-                    int capacity = Math.max(1,Math.min(12,(int)((height-56)/line)));
-                    boolean overflow = tasks.size() > capacity && capacity > 1;
-                    int shown = overflow ? capacity - 1 : Math.min(tasks.size(),capacity);
-                    for (int i=0; i<shown; i++) {
-                        RemoteViews row = new RemoteViews(c.getPackageName(),R.layout.task);
-                        row.setTextViewText(R.id.task,tasks.get(i));
-                        v.addView(R.id.rows,row);
-                    }
-                    if (overflow) {
-                        // 색은 레이아웃의 색 리소스로 지정해 다크 모드 전환을 런처가 바로 반영하게 한다.
-                        RemoteViews more = new RemoteViews(c.getPackageName(),R.layout.task_more);
-                        more.setTextViewText(R.id.task,"외 "+(tasks.size()-shown)+"건");
-                        v.addView(R.id.rows,more);
-                    }
-                }
+                android.util.DisplayMetrics metrics = c.getResources().getDisplayMetrics();
+                float line = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,26,metrics) / metrics.density;
+                int capacity = Math.max(1,Math.min(12,(int)((height-56)/line)));
+                TaskWidget.render(c,v,id,items,now,capacity,open);
             }
         } catch (JSONException | DateTimeException error) {
             v.setViewVisibility(R.id.message,View.VISIBLE);
