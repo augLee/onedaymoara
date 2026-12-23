@@ -136,7 +136,10 @@ export async function sessionAction(request: Request) {
     if (!/^r_[0-9a-f]{64}$/.test(token)) return new Response(null, { status: 401 });
     const updated = db.prepare("UPDATE sessions SET expires=? WHERE hash=? AND expires>?")
       .run(now + rememberedLifetime * 1000, digest(token), now);
-    if (!updated.changes) return new Response(null, { status: 401 });
+    if (!updated.changes) {
+      jar.delete(cookieName);
+      return new Response(null, { status: 401 });
+    }
     jar.set(cookieName, token, { ...cookieOptions, maxAge: rememberedLifetime });
     return new Response(null, { status: 204 });
   }

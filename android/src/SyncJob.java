@@ -11,7 +11,10 @@ public final class SyncJob extends JobService {
 
     static void schedule(Context c) {
         c.getSystemService(JobScheduler.class).schedule(
-            new JobInfo.Builder(1,new ComponentName(c,SyncJob.class)).setMinimumLatency(0).build());
+            new JobInfo.Builder(1,new ComponentName(c,SyncJob.class))
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setMinimumLatency(0)
+                .build());
     }
 
     @Override public boolean onStartJob(JobParameters job) {

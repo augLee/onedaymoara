@@ -47,7 +47,9 @@ final class MonthImage {
             if (month.extra[i] > 0) {
                 p.setColor(MUTED);
                 p.setTextSize(8);
-                c.drawText("+" + month.extra[i], x+cell*.34f, y+radius+3, p);
+                p.setTextAlign(Paint.Align.RIGHT);
+                c.drawText("+" + month.extra[i], (i%7 + 1)*cell - 2, y + Math.min(10f, radius + 1), p);
+                p.setTextAlign(Paint.Align.CENTER);
             }
         }
         p.setTextAlign(Paint.Align.LEFT);

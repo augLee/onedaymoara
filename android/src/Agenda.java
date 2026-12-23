@@ -15,8 +15,8 @@ final class Agenda {
         for (int i = 0; i < tasks.length(); i++) {
             JSONObject task = tasks.getJSONObject(i);
             if (task.getBoolean("completed")) continue;
-            String when = task.optString("when", "");
-            String due = task.optString("due", "");
+            String when = task.isNull("when") ? "" : task.optString("when", "");
+            String due = task.isNull("due") ? "" : task.optString("due", "");
             if (arrived(when, today) || arrived(due, today)) titles.add(task.getString("title"));
         }
         return titles;

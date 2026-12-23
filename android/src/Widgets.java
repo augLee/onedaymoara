@@ -21,6 +21,10 @@ public abstract class Widgets extends AppWidgetProvider {
         return c.getSharedPreferences("widget_months",Context.MODE_PRIVATE);
     }
 
+    private static SharedPreferences loaded(Context c) {
+        return c.getSharedPreferences("widget_loaded",Context.MODE_PRIVATE);
+    }
+
     static LocalDate selected(Context c, int id, LocalDate today) {
         String month = months(c).getString(String.valueOf(id),null);
         return month == null ? today : YearMonth.parse(month).atDay(1);
@@ -40,7 +44,10 @@ public abstract class Widgets extends AppWidgetProvider {
         SyncJob.schedule(c);
     }
     @Override public void onDeleted(Context c, int[] ids) {
-        for (int id : ids) months(c).edit().remove(String.valueOf(id)).apply();
+        for (int id : ids) {
+            months(c).edit().remove(String.valueOf(id)).apply();
+            loaded(c).edit().remove(String.valueOf(id)).apply();
+        }
     }
     @Override public void onReceive(Context c, Intent intent) {
         String action = intent.getAction();
@@ -50,6 +57,7 @@ public abstract class Widgets extends AppWidgetProvider {
             if (id <= 0) return;
             LocalDate today = LocalDate.now(Agenda.SEOUL);
             move(c,id,PREV.equals(action) ? -1 : NEXT.equals(action) ? 1 : 0,today);
+            loaded(c).edit().remove(String.valueOf(id)).apply();
             display(c,id,true,selected(c,id,today),null,null,"일정을 불러오는 중…",false);
             SyncJob.schedule(c);
         } else super.onReceive(c,intent);
@@ -69,13 +77,16 @@ public abstract class Widgets extends AppWidgetProvider {
                     if (!token.equals(Session.read(c)) || Thread.currentThread().isInterrupted()) return;
                     if (calendar && !date.equals(selected(c,id,now.toLocalDate()))) continue;
                     display(c,id,calendar,date,items,now,null,false);
+                    loaded(c).edit().putBoolean(String.valueOf(id),true).apply();
                 } catch (Exception error) {
                     if (!token.equals(Session.read(c)) || Thread.currentThread().isInterrupted()) return;
                     if (error instanceof Api.Failure && ((Api.Failure)error).status == 401) {
                         signedOut(c);
                         return;
                     }
-                    display(c,id,calendar,date,null,null,"불러오지 못했습니다. ↻로 다시 시도하세요.",false);
+                    if (!loaded(c).getBoolean(String.valueOf(id),false)) {
+                        display(c,id,calendar,date,null,null,"불러오지 못했습니다. ↻로 다시 시도하세요.",false);
+                    }
                 }
             }
         }
@@ -83,6 +94,7 @@ public abstract class Widgets extends AppWidgetProvider {
 
     static void signedOut(Context c) {
         months(c).edit().clear().apply();
+        loaded(c).edit().clear().apply();
         for (boolean calendar : new boolean[]{true,false}) {
             for (int id : ids(c,calendar)) {
                 display(c,id,calendar,LocalDate.now(Agenda.SEOUL),null,null,"눌러서 하루모아에 로그인하세요.",true);
@@ -129,14 +141,16 @@ public abstract class Widgets extends AppWidgetProvider {
             v.setOnClickPendingIntent(R.id.today,command(c,true,id,TODAY));
             v.setOnClickPendingIntent(R.id.next,command(c,true,id,NEXT));
         }
-        String label = calendar ? date.getYear()+"년 "+date.getMonthValue()+"월 ↗" : "오늘 할 일";
+        String label = calendar ? date.getYear()+"년 "+date.getMonthValue()+"월 ↗\uFE0E" : "오늘 할 일";
         v.setTextViewText(R.id.title,label);
         v.setContentDescription(R.id.title,label+" 열기");
         if (notice != null) v.setTextViewText(R.id.message,notice);
         else try {
             v.setViewVisibility(R.id.message,View.GONE);
             if (calendar) {
-                int lanes = height >= 510 ? 3 : height >= 315 ? 2 : 1;
+                LocalDate first = date.withDayOfMonth(1);
+                int weeks = (first.getDayOfWeek().getValue() % 7 + first.lengthOfMonth() + 6) / 7;
+                int lanes = height >= (weeks >= 6 ? 540 : 510) ? 3 : height >= (weeks >= 6 ? 360 : 315) ? 2 : 1;
                 Agenda month = new Agenda(date,now.toLocalDate(),items,lanes);
                 v.setImageViewBitmap(R.id.grid,MonthImage.draw(month,width-22,height-50,
                     c.getResources().getDisplayMetrics().density,lanes));
@@ -153,11 +167,20 @@ public abstract class Widgets extends AppWidgetProvider {
                     v.setViewVisibility(R.id.rows,View.VISIBLE);
                     android.util.DisplayMetrics metrics = c.getResources().getDisplayMetrics();
                     float line = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,26,metrics) / metrics.density;
-                    int count = Math.min(tasks.size(),Math.max(1,Math.min(12,(int)((height-50)/line))));
-                    for (int i=0; i<count; i++) {
+                    int capacity = Math.max(1,Math.min(12,(int)((height-50)/line)));
+                    boolean overflow = tasks.size() > capacity && capacity > 1;
+                    int shown = overflow ? capacity - 1 : Math.min(tasks.size(),capacity);
+                    for (int i=0; i<shown; i++) {
                         RemoteViews row = new RemoteViews(c.getPackageName(),R.layout.task);
                         row.setTextViewText(R.id.task,tasks.get(i));
                         v.addView(R.id.rows,row);
+                    }
+                    if (overflow) {
+                        RemoteViews more = new RemoteViews(c.getPackageName(),R.layout.task);
+                        more.setTextViewText(R.id.task,"외 "+(tasks.size()-shown)+"건");
+                        more.setTextColor(R.id.task,0xff62718a);
+                        more.setTextViewCompoundDrawablesRelative(R.id.task,0,0,0,0);
+                        v.addView(R.id.rows,more);
                     }
                 }
             }
